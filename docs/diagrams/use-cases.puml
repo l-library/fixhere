@@ -3,29 +3,40 @@
 left to right direction
 skinparam defaultFontName SansSerif
 skinparam shadowing false
-title FixHere — 目标用例（SRS 0.1，非实现清单）
+title FixHere — 目标用例（SRS 0.2，非实现清单）
 actor "所有有效账号" as Account
 actor "维修职责" as Tech
 actor "区域管理职责" as AreaAdmin
 actor "系统管理职责" as SysAdmin
 rectangle FixHere {
-  usecase "提交报修\n地图/区域 + 描述" as Report
+  usecase "提交报修\n区域/类别 + 标题 + 位置与描述" as Report
   usecase "查看自己的工单\n补充沟通与验收" as Own
   usecase "查看脱敏摘要\n关注进度" as Follow
   usecase "自主领取、沟通\n提交维修结果" as Repair
-  usecase "区域内指派/转派\n超时协调与验收" as Manage
-  usecase "账号、职责、服务范围\n区域与地图配置" as Configure
+  usecase "区域内指派/转派、优先级调整\n超时协调与验收" as Manage
+  usecase "账号、职责、服务范围\n区域、地图与在办上限配置" as Configure
+  usecase "授权工单列表\n筛选、排序与分页" as Query
   usecase "AI 草稿/查重/地点提示\n人工采用，可忽略或降级" as AI
 }
 Account --> Report
 Account --> Own
 Account --> Follow
+Account --> Query
 Tech --> Repair
 AreaAdmin --> Manage
 SysAdmin --> Configure
 AI ..> Report : <<extend>>
 note bottom of Repair
   维修类别、区域、处理人和状态共同限制
+  合资格非当前处理人可评论，不因此获得提交结果/验收权
+end note
+note bottom of Manage
+  不得验收自己提交的维修结果
+  优先级调整原因可空，仍需记录事件
+end note
+note bottom of Query
+  默认优先级降序、创建时间升序、ID 稳定排序
+  先限定权限范围，再筛选排序
 end note
 note bottom of Configure
   同账号可叠加职责，均有基础报修能力

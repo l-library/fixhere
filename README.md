@@ -2,7 +2,7 @@
 
 校园设施故障定位与协同维修系统 · [CST3492 Assignment B](docs/AY202627S1-CST3492-Assignment-B.md) · [GitHub 仓库](https://github.com/l-library/fixhere)
 
-**当前是可运行的工程骨架。** 已有状态接口、安全与错误处理、OpenAPI、数据库迁移和测试；登录、工单、地图、上传及 AI 业务尚未实现。目标需求见 [SRS 0.1](docs/SRS.md)。[原项目方案](docs/项目方案.md)保留为背景。
+**当前是可运行的工程骨架。** 已有状态接口、安全与错误处理、OpenAPI、数据库迁移和测试；登录、工单、地图、上传及 AI 业务尚未实现。目标需求见 [SRS 0.2](docs/SRS.md)。[原项目方案](docs/项目方案.md)保留为背景。
 
 ## 技术结构
 

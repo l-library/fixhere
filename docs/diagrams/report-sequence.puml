@@ -2,15 +2,15 @@
 !theme plain
 skinparam defaultFontName SansSerif
 skinparam shadowing false
-title FixHere — 报修与 AI 降级（目标交互，SRS 0.1）
+title FixHere — 报修与 AI 降级（目标交互，SRS 0.2）
 actor 报修人 as User
 participant React as UI
 participant "Spring MVC / 业务服务" as API
 database PostgreSQL as DB
 participant "外部模型 API" as AI
-User -> UI : 选择区域，填写原始描述和具体位置
+User -> UI : 选择区域/类别，填写标题、原始描述和具体位置
 opt 用户请求 AI 辅助
-  UI -> API : 当前输入 + 编辑版本（异步请求）
+  UI -> API : 当前输入 + 表单编辑版本（异步请求）
   API -> DB : 读取有效选项、背景、有权访问的候选
   DB --> API : 脱敏所需的业务数据
   API -> AI : 仅必要的脱敏内容与结构化约束
@@ -18,8 +18,8 @@ end
 alt 用户直接提交或 AI 尚未返回
   User -> UI : 提交人工确认的表单
   UI -> API : 正式报修（不等待 AI）
-  API -> API : 校验登录、必填、有效区域和类别
-  API -> DB : 事务：插入待领取工单与提交事件
+  API -> API : 校验登录、标题等必填、有效引用、文本和附件限制
+  API -> DB : 事务：保留原始/正式描述，创建 UNCLAIMED + NORMAL 工单与事件
   DB --> API : 工单标识
   API --> UI : 创建成功
 end
@@ -40,6 +40,8 @@ opt 存在 AI 请求
   end
 end
 note over UI,API
+  标题可手工填写，AI 返回结构化字段，但 description 仍为自由文本
+  表单编辑版本用于防晚到覆盖，不是工单的持久化 version
   候选展示受权限限制；模型结果不自动合并、删单或阻止提交
 end note
 @enduml

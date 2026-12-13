@@ -6,7 +6,7 @@ skinparam classAttributeIconSize 0
 skinparam nodesep 45
 skinparam ranksep 55
 hide methods
-title FixHere — 核心概念模型（SRS 0.1，非数据库 DDL）
+title FixHere — 核心概念模型（SRS 0.2，非数据库 DDL）
 class Account {
   id: UUID
   enabled: boolean
@@ -35,9 +35,20 @@ class MapMarker {
 }
 class Ticket {
   id: UUID
-  status: TicketStatus
+  reporterId: UUID
+  areaId: UUID
+  categoryId: UUID
+  {field} title: String (required)
   originalDescription: String
+  description: String
   locationText: String
+  status: TicketStatus
+  priority: TicketPriority = NORMAL
+  assigneeId: UUID?
+  pendingRepairResultId: UUID?
+  version: Long
+  createdAt: Instant
+  updatedAt: Instant
 }
 enum TicketStatus {
   UNCLAIMED
@@ -45,12 +56,40 @@ enum TicketStatus {
   PENDING_ACCEPTANCE
   CLOSED
 }
-class RepairResult
-class Comment
-class Follow
+enum TicketPriority {
+  LOW
+  NORMAL
+  HIGH
+}
+class RepairResult {
+  id: UUID
+  ticketId: UUID
+  submittedById: UUID
+  description: String
+  createdAt: Instant
+}
+class Comment {
+  id: UUID
+  ticketId: UUID
+  authorId: UUID
+  content: String
+  createdAt: Instant
+}
+class Follow {
+  ticketId: UUID
+  accountId: UUID
+  createdAt: Instant
+}
 class TicketEvent {
-  operatorId: UUID
+  id: UUID
+  ticketId: UUID
+  type: String
+  actorId: UUID
   occurredAt: Instant
+  fromStatus / toStatus: TicketStatus?
+  previousAssigneeId / assigneeId: UUID?
+  repairResultId: UUID?
+  previousPriority / priority: TicketPriority?
   reason: String?
 }
 class StoredFile {
@@ -68,12 +107,16 @@ Account "0..1" -- "0..*" Ticket : 当前处理人
 Ticket "0..*" --> "1" Area
 Ticket "0..*" --> "1" RepairCategory
 Ticket --> TicketStatus
+Ticket --> TicketPriority
 Ticket "1" *-- "0..*" RepairResult
+Ticket --> "0..1" RepairResult : 当前待验收结果
 Ticket "1" *-- "0..*" Comment
 Ticket "1" *-- "1..*" TicketEvent
 Account "1" -- "0..*" Follow
 Follow "0..*" --> "1" Ticket
-Ticket "1" -- "0..*" StoredFile : 受控附件
+Ticket "1" -- "0..*" StoredFile : 报修附件
+RepairResult "1" -- "0..*" StoredFile : 结果附件
+Comment "1" -- "0..*" StoredFile : 沟通附件
 CampusMap "1" --> "1" StoredFile : 底图
 Area "1" -- "0..1" MapMarker
 MapMarker "0..*" --> "1" CampusMap : 绑定版本
@@ -84,9 +127,20 @@ end note
 note bottom of RepairScope
   维修角色 + 有效区域/类别范围
   共同决定资格，不只是一个角色字符串
+  在办计入处理中与待验收，默认上限 5
+  系统管理员可配置，指派/转派也不能绕过
 end note
 note bottom of TicketEvent
   处理结果、退回原因和操作历史保留
   详情访问仍受权限限制
+  优先级变更记录前后值，原因可空
+end note
+note right of Ticket
+  B/C 共用模型；version 不是幂等键
+  仅待验收时 pendingRepairResultId 非空
+end note
+note bottom of RepairResult
+  每次提交独立结果，只追加不覆盖
+  提交人不能验收自己的结果
 end note
 @enduml

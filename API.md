@@ -9,7 +9,7 @@
 | `GET /api/docs` | 重定向至 `/api/swagger-ui/index.html` |
 | `GET /actuator/health/readiness` | 内部健康检查，包含 PostgreSQL 连通性；Nginx 不对外代理 |
 
-其他路径默认拒绝。登录、工单、上传、地图和 AI API **尚未实现**，不要把拟议用例当成现有接口。生成的 OpenAPI 是实际接口结构的依据，不在这里手工维护另一套规格。
+其他路径默认拒绝。登录、工单、上传、地图和 AI API **尚未实现**，不要把拟议用例当成现有接口。生成的 OpenAPI 是已实现接口结构的依据。下方拟议契约用于 B/C 开发前对齐，不表示接口已经开放；实现时须与生成文档核对，避免维护两套不一致的规格。
 
 状态响应示例：
 
@@ -55,6 +55,66 @@
 | 409 | 已被领取 | `TICKET_ALREADY_CLAIMED` |
 | 409 | 工单状态不允许当前操作 | `INVALID_TICKET_STATE` |
 | 409 | 在办数量达到限制 | `ACTIVE_TICKET_LIMIT_REACHED` |
+| 409 | 操作基于旧工单版本 | `STALE_TICKET_VERSION` |
 | 413/415 | 文件大小/格式不符 | `UPLOAD_TOO_LARGE` / `UNSUPPORTED_FILE_TYPE` |
 
-业务权限、状态、AI 和上传规则统一见 [SRS](docs/SRS.md)，不在此重复。
+业务权限、状态、AI 和上传规则统一见 [SRS](docs/SRS.md)，下方只约定接口边界与字段。
+
+## 拟议工单契约（SRS 0.2，尚未实现）
+
+以下路径均相对于 `/api/v1`。职责与限制以 [SRS](docs/SRS.md) 为准，不创建接口空壳；实现后的精确结构由 OpenAPI 生成。
+
+### 请求与响应
+
+- **创建请求**：`areaId`、`categoryId`、`title`、`originalDescription`、`description`、`locationText` 必填；`attachmentIds` 可省略，默认空列表。身份、状态、优先级、版本和时间由后端设置，不允许客户端赋值。
+- **TicketState**：`id`、`status`、`priority`、`assigneeId`、`pendingRepairResultId`、`version`、`updatedAt`；可空 ID 以 null 表达。
+- **TicketDetail**：包含 SRS 4.1 的工单字段、报修 `attachmentIds` 和可空 `pendingRepairResult`。当前结果包含 `id/ticketId/submittedById/description/createdAt/attachmentIds`；历史结果、事件和评论独立分页。
+- **TicketListItem**：`id/title/areaId/categoryId/status/priority/assigneeId/version/createdAt/updatedAt`，用于已有完整业务访问权限的列表。
+- **TicketSummary**：`id/areaId/categoryId/status/priority/createdAt/updatedAt` 及可空 `safeSummary`。摘要文本须经脱敏，不直接映射标题或描述；不含报修人/处理人身份、联系方式、原始或正式描述、沟通、附件 ID 和内部事件。
+- **RepairResult** 和 **TicketEvent** 的字段见 SRS 4.2；评论返回 `id/ticketId/authorId/content/createdAt/attachmentIds`。仅满足完整业务访问权限的用户可读取这些记录。
+
+所有流程写操作携带 `expectedVersion`，与当前工单 `version` 匹配后执行；创建、追加评论、关注不使用该字段。评论和关注不推进工单核心版本。验收还须匹配当前 `pendingRepairResultId`，避免对上一轮结果操作。版本检查不是创建请求幂等保证，也不替代人员级数量约束。
+
+### 接口与主责
+
+| 方法与路径 | 主责 | 请求或查询 | 成功响应 |
+| --- | --- | --- | --- |
+| POST `/tickets` | B | 创建请求 | 201 TicketDetail |
+| GET `/tickets/mine` | B | 仅自己的报修；列表参数 | 200 分页 TicketListItem |
+| GET `/tickets/{id}` | B，C 协作 | 自己的工单或具有区域/类别等业务访问权限 | 200 TicketDetail |
+| GET `/tickets/pool` | C | 合资格的 UNCLAIMED 工单；列表参数 | 200 分页 TicketListItem |
+| GET `/tickets/assigned` | C | 当前处理人为自己；列表参数 | 200 分页 TicketListItem |
+| GET `/tickets/managed` | C | 本人管理区域；列表参数 | 200 分页 TicketListItem |
+| POST `/tickets/{id}/claim` | C | `expectedVersion` | 200 TicketState |
+| POST `/tickets/{id}/assignments` | C | `assigneeId/reason/expectedVersion`；待领取时指派，处理中时转派 | 200 TicketState |
+| POST `/tickets/{id}/repair-results` | C | `description/expectedVersion`，可选 `attachmentIds` | 201 TicketState，另含 `repairResultId` |
+| GET `/tickets/{id}/repair-results` | C | 完整业务访问权限；分页 | 200 分页 RepairResult |
+| POST `/tickets/{id}/acceptance` | C | `repairResultId/decision/expectedVersion`；按规则提供 `reason` | 200 TicketState |
+| PATCH `/tickets/{id}/priority` | C | `priority/expectedVersion`，可选 `reason`；仅本区域管理员可改未关闭工单 | 200 TicketState |
+| GET `/tickets/{id}/events` | C | 完整业务访问权限；分页 | 200 分页 TicketEvent |
+| GET `/tickets/{id}/comments` | B | 完整业务访问权限；分页 | 200 分页 Comment |
+| POST `/tickets/{id}/comments` | B | `content`，可选 `attachmentIds`；验证评论资格 | 201 Comment |
+| PUT / DELETE `/tickets/{id}/follow` | B | 当前账号关注/取消关注，可访问脱敏摘要即可 | 204，无响应体 |
+| GET `/ticket-summaries` | B | 脱敏列表；列表参数 | 200 分页 TicketSummary |
+| GET `/ticket-summaries/{id}` | B | 脱敏详情 | 200 TicketSummary |
+
+`decision` 仅为 ACCEPT / REJECT。指派、转派和退回原因必填；管理员验收通过依据必填；优先级调整原因可空。所有写接口仍要求 Session 与 CSRF。关注不授予完整详情或验收权限；不提供通用修改状态或已提交报修字段的 PATCH 接口。
+
+历史结果、事件和评论默认按 `createdAt`（事件为 `occurredAt`）升序、ID 升序分页，不套用工单优先级排序。
+
+### 工单列表参数
+
+适用于 mine、pool、assigned、managed 和 ticket-summaries：
+
+| 参数 | 语义 |
+| --- | --- |
+| `page` / `size` | 沿用上方统一分页约定 |
+| `priority` | 逗号分隔的 LOW / NORMAL / HIGH，多选取并集 |
+| `status` | 逗号分隔的四种工单状态，多选取并集 |
+| `areaId` / `categoryId` | 逗号分隔的有效 UUID，多选取并集 |
+| `createdFrom` / `createdTo` | 可选 UTC 时间，范围为起点包含、终点不包含；同时提供时起点须早于终点 |
+| `sort` | 可重复的 `字段,asc` 或 `字段,desc`；字段白名单为 priority、createdAt、updatedAt |
+
+不同筛选条件取交集。省略 sort 时默认为 `sort=priority,desc&sort=createdAt,asc`；优先级按 HIGH > NORMAL > LOW 比较。按传入 sort 顺序比较，最终追加 `id,asc` 稳定排序；不能把任意字段或表达式传入数据库排序。
+
+非法枚举、UUID、分页/时间范围或排序参数返回 400 VALIDATION_FAILED。始终先取当前账号的授权集合再筛选，pool 等固定视图约束与筛选取交集，不能用参数切换或扩大权限。

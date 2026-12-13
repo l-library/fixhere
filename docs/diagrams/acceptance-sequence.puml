@@ -2,29 +2,32 @@
 !theme plain
 skinparam defaultFontName SansSerif
 skinparam shadowing false
-title FixHere — 维修结果与验收（目标交互，SRS 0.1）
+title FixHere — 维修结果与验收（目标交互，SRS 0.2）
 actor "当前维修人员" as Tech
 actor "报修人 / 本区域管理员" as Acceptor
 participant "Controller / Service" as API
 database PostgreSQL as DB
-Tech -> API : 提交处理说明与可选照片
-API -> API : 验证当前处理人、服务资格与处理中状态
-API -> DB : 事务：保存维修结果、事件，转待验收
+Tech -> API : 处理说明、可选附件 ID、expectedVersion
+API -> API : 验证当前处理人、服务资格、处理中状态与版本
+API -> DB : 事务：新增维修结果、设待验收指针、递增版本、写事件
 DB --> API : 成功
 API --> Tech : 待验收，不等于已关闭
-Acceptor -> API : 查看结果，提交验收意见
-API -> API : 验证身份/区域与待验收状态
-alt 管理员验收缺少依据
-  API --> Acceptor : 拒绝，要求补充依据
-else 验收不通过
-  API -> DB : 事务：保留结果、记录退回理由，转处理中
-  API --> Acceptor : 已退回原工单
-else 验收通过
-  API -> DB : 事务：记录验收与依据，转已关闭
+Acceptor -> API : repairResultId、decision、reason、expectedVersion
+API -> API : 验证报修人/本区域管理员、待验收状态、版本与当前结果
+alt 版本或结果不匹配，或提交人自验收
+  API --> Acceptor : 拒绝，不改变工单
+else 退回缺少理由，或管理员通过缺少依据
+  API --> Acceptor : 拒绝，要求补充理由/依据
+else decision = REJECT
+  API -> DB : 事务：保留结果与处理人、清空指针、递增版本、写退回事件
+  API --> Acceptor : 回到处理中，之后可新增下一轮维修结果
+else decision = ACCEPT
+  API -> DB : 事务：记录验收依据、清空指针、递增版本，转已关闭
   API --> Acceptor : 已关闭
 end
 note over API,DB
   沉默不自动验收；长时间未验收由管理员跟进
   系统管理员身份本身不能绕过业务范围
+  每轮维修结果只追加，不覆盖；验收事件关联对应结果
 end note
 @enduml
