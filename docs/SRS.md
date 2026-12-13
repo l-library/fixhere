@@ -165,6 +165,6 @@ AI 将自由描述整理成标题、有效类别、具体位置等草稿，明�
 
 需求变化必须在同一 PR 更新正文、图、需求版本和本表。版本按 `0.1 → 0.2 → 0.3` 递增；纯排版或错字不升版。实现既定需求或修复实现偏差不构成需求变更。
 
-| 版本 | 变更内容 | 原因 | Issue / PR |
+| 版本 | 变更内容 | 原因 | Issue / PR / Commit |
 | --- | --- | --- | --- |
-| 0.1 | 建立范围、职责与授权、维修闭环、AI 边界、验收标准及六张 PlantUML 图 | 用户确认初始需求与骨架设计 | 尚未建立远程仓库；见 [REQ-001](ai4se/REQ-001-role-model.md)、[DES-001](ai4se/DES-001-foundation.md) |
+| 0.1 | 建立范围、职责与授权、维修闭环、AI 边界、验收标准及六张 PlantUML 图 | 用户确认初始需求与骨架设计 | 初始提交 [9d25995](https://github.com/l-library/fixhere/commit/9d25995c7dc9941c5fde44dcf9f55f72558410b1)；见 [REQ-001](ai4se/REQ-001-role-model.md)、[DES-001](ai4se/DES-001-foundation.md) |
