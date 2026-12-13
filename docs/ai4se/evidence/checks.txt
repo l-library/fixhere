@@ -1,0 +1,40 @@
+FixHere foundation checks — actual local execution, 2026-12-13
+
+Backend: Java 21.0.13.1 container, ./mvnw -B verify
+com.fixhere.config.AiPropertiesTest: tests=2, failures=0, errors=0, skipped=0
+com.fixhere.system.SystemControllerTest: tests=4, failures=0, errors=0, skipped=0
+com.fixhere.FoundationIT: tests=4, failures=0, errors=0, skipped=0
+BUILD SUCCESS
+
+Frontend: Node 24.24.0 container, npm run build && npm test && npm audit --omit=dev --audit-level=high
+TypeScript and Vite production build passed.
+Vitest: 1 file, 4 tests passed.
+npm runtime dependency audit: 0 vulnerabilities.
+Known warning: JS 641.10 kB / gzip 208.32 kB, >500 kB chunk hint retained.
+
+Compose: --profile app config --quiet; up -d --build --wait
+backend: running, healthy
+database: running, healthy
+frontend: running, healthy
+
+HTTP through http://127.0.0.1:8080
+/api/v1/system/status -> 200 (application/json)
+/api/v1/openapi -> 200 (application/json)
+/api/docs -> 200 (text/html)
+/api/swagger-ui/index.html -> 200 (text/html)
+/api/swagger-ui/swagger-initializer.js -> 200 (text/javascript)
+/api/v1/tickets -> 401 (application/problem+json)
+/actuator/health -> 404 (text/html)
+
+Playwright Chromium, npm run test:e2e
+2 tests passed: composed frontend calls real backend; 390px no horizontal overflow.
+Browser UI separately checked: homepage and Swagger UI, no console warning/error.
+
+PlantUML: 6 puml checked, 6 SVG generated and XML parsed; domain PNG preview inspected.
+Persistence: see persistence.txt; same database cluster and original public Flyway row.
+Windows / remote GitHub CI / public deployment / real AI / backup restore NOT executed.
+Git initialized on main; no commits or remotes. No system software installed.
+
+Final repository checks: 43 local Markdown links valid; no missing targets.
+76 candidate files scanned for locally configured secret values, none found.
+main with no commits/remotes; .env, dependencies and build/test outputs ignored; mvnw executable.

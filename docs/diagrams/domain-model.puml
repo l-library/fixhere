@@ -1,0 +1,92 @@
+@startuml
+!theme plain
+skinparam defaultFontName SansSerif
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam nodesep 45
+skinparam ranksep 55
+hide methods
+title FixHere — 核心概念模型（SRS 0.1，非数据库 DDL）
+class Account {
+  id: UUID
+  enabled: boolean
+  roles: Set<Role>
+}
+enum Role {
+  TECHNICIAN
+  AREA_ADMIN
+  SYSTEM_ADMIN
+}
+class RepairScope
+class ManagedArea
+class Area {
+  id: UUID
+  name: String
+  background: String?
+}
+class RepairCategory
+class CampusMap {
+  version: Integer
+}
+class MapMarker {
+  xRatio: Decimal [0,1]
+  yRatio: Decimal [0,1]
+  confirmed: boolean
+}
+class Ticket {
+  id: UUID
+  status: TicketStatus
+  originalDescription: String
+  locationText: String
+}
+enum TicketStatus {
+  UNCLAIMED
+  IN_PROGRESS
+  PENDING_ACCEPTANCE
+  CLOSED
+}
+class RepairResult
+class Comment
+class Follow
+class TicketEvent {
+  operatorId: UUID
+  occurredAt: Instant
+  reason: String?
+}
+class StoredFile {
+  id: UUID
+  storageKey: String
+  mediaType: String
+}
+Account "1" -- "0..*" RepairScope
+RepairScope "0..*" --> "1" Area
+RepairScope "0..*" --> "1" RepairCategory
+Account "1" -- "0..*" ManagedArea
+ManagedArea "0..*" --> "1" Area
+Account "1" -- "0..*" Ticket : 报修人
+Account "0..1" -- "0..*" Ticket : 当前处理人
+Ticket "0..*" --> "1" Area
+Ticket "0..*" --> "1" RepairCategory
+Ticket --> TicketStatus
+Ticket "1" *-- "0..*" RepairResult
+Ticket "1" *-- "0..*" Comment
+Ticket "1" *-- "1..*" TicketEvent
+Account "1" -- "0..*" Follow
+Follow "0..*" --> "1" Ticket
+Ticket "1" -- "0..*" StoredFile : 受控附件
+CampusMap "1" --> "1" StoredFile : 底图
+Area "1" -- "0..1" MapMarker
+MapMarker "0..*" --> "1" CampusMap : 绑定版本
+note top of Account
+  所有有效账号默认可报修
+  职责可叠加，不全权限继承
+end note
+note bottom of RepairScope
+  维修角色 + 有效区域/类别范围
+  共同决定资格，不只是一个角色字符串
+end note
+note bottom of TicketEvent
+  处理结果、退回原因和操作历史保留
+  详情访问仍受权限限制
+end note
+@enduml

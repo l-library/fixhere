@@ -1,0 +1,25 @@
+@startuml
+!theme plain
+skinparam defaultFontName SansSerif
+skinparam shadowing false
+title FixHere — 工单状态（SRS 0.1）
+state "待领取\nUNCLAIMED" as Unclaimed
+state "处理中\nIN_PROGRESS" as Processing
+state "待验收\nPENDING_ACCEPTANCE" as Pending
+state "已关闭\nCLOSED" as Closed
+[*] --> Unclaimed : 有效账号提交\n[必填与引用有效]
+Unclaimed --> Processing : 合资格人员领取 / 区域管理员指派\n[唯一分配、数量限制] / 记录操作
+Processing --> Processing : 区域管理员转派\n[目标合资格] / 保留原因与历史
+Processing --> Pending : 当前处理人提交维修结果\n[说明完整] / 保留结果
+Pending --> Processing : 报修人或本区域管理员退回\n[说明理由] / 保留原结果
+Pending --> Closed : 报修人或本区域管理员验收通过\n[管理员需依据] / 记录验收
+Closed --> [*]
+note right of Pending
+  沉默不自动关闭
+  待验收过久由管理员跟进
+end note
+note left of Processing
+  普通评论不触发状态流转
+  所有操作由后端验证权限和当前状态
+end note
+@enduml

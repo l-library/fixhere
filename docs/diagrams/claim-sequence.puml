@@ -1,0 +1,36 @@
+@startuml
+!theme plain
+skinparam defaultFontName SansSerif
+skinparam shadowing false
+title FixHere — 并发领取（目标事务语义，SRS 0.1）
+actor "维修人员 A" as A
+actor "维修人员 B" as B
+participant "Controller / Service" as API
+database PostgreSQL as DB
+par 同一工单的并发请求
+  A -> API : 领取工单 T
+else
+  B -> API : 领取工单 T
+end
+group A 的事务（示例成功方，调度顺序不固定）
+  API -> API : 验证有效账号、维修职责
+  API -> DB : BEGIN；协调人员 A 的数量检查与工单 T 分配
+  API -> DB : 验证区域/类别、当前状态、在办上限
+  DB --> API : 条件满足
+  API -> DB : 原子分配处理人、转处理中、写事件
+  API -> DB : COMMIT
+  API --> A : 成功
+end
+group B 的事务
+  API -> DB : BEGIN；按统一顺序协调锁/条件更新
+  API -> DB : 重新检查工单 T 当前状态
+  DB --> API : 已由 A 领取
+  API -> DB : ROLLBACK
+  API --> B : 409 TICKET_ALREADY_CLAIMED
+end
+note over API,DB
+  不能仅“先查询再保存”
+  同单唯一分配，以及同人同时领不同单不超额，都必须保证
+  实现时确定锁/条件更新策略并编写真实数据库并发测试
+end note
+@enduml

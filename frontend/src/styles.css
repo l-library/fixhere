@@ -1,0 +1,24 @@
+:root { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #193b34; background: #f5f6f1; font-synthesis: none; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+a { color: #246a56; text-underline-offset: 4px; }
+a:focus-visible, button:focus-visible { outline: 3px solid #a45e1e; outline-offset: 4px; }
+.page { max-width: 1120px; margin: 0 auto; padding: 32px 28px 24px; }
+.masthead { display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid #d9e1d6; padding-bottom: 24px; }
+.wordmark { font-size: 29px; font-weight: 800; letter-spacing: -1.5px; }
+.brand-dot { color: #c58238; }
+.intro { padding: 48px 0 32px; }
+.eyebrow { color: #527369; font-size: 13px; letter-spacing: 2px; }
+.intro h1.ant-typography { color: #173b35; font-size: clamp(32px, 4vw, 48px); line-height: 1.35; letter-spacing: -1px; margin: 18px 0; }
+.lead.ant-typography { color: #52675e; font-size: 16px; line-height: 1.9; }
+.cards { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.cards .ant-card { border-color: #dce3d8; }
+.card-actions { margin-top: 20px; }
+.muted { color: #627269; font-size: 13px; margin-bottom: 0; }
+.workflow { margin: 0; padding-left: 22px; }
+.workflow li { padding: 6px 0 6px 8px; }
+.workflow strong { display: inline-block; min-width: 70px; }
+.workflow span { color: #627269; font-size: 13px; }
+.safety { margin-top: 24px; }
+footer { margin-top: 28px; color: #627269; font-size: 12px; text-align: center; }
+@media (max-width: 680px) { .page { padding: 22px 18px; } .cards { grid-template-columns: 1fr; } .intro { padding-top: 32px; } .workflow span { display: block; } }

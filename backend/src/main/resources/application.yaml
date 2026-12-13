@@ -1,0 +1,57 @@
+spring:
+  application:
+    name: fixhere-backend
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:55432/fixhere}
+    username: ${POSTGRES_USER:fixhere}
+    password: ${POSTGRES_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  flyway:
+    default-schema: public
+    clean-disabled: true
+  mvc:
+    problemdetails:
+      enabled: true
+server:
+  port: ${SERVER_PORT:8081}
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${SESSION_COOKIE_SECURE:false}
+  error:
+    include-message: never
+    include-stacktrace: never
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+springdoc:
+  api-docs:
+    path: /api/v1/openapi
+  swagger-ui:
+    path: /api/docs
+    disable-swagger-default-url: true
+fixhere:
+  storage:
+    directory: ${FIXHERE_STORAGE_DIRECTORY:./var/uploads}
+  ai:
+    base-url: ${FIXHERE_AI_BASE_URL:https://api.openai.com/v1}
+    model: ${FIXHERE_AI_MODEL:}
+    api-key: ${FIXHERE_AI_API_KEY:}
+    timeout: ${FIXHERE_AI_TIMEOUT:10s}

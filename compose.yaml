@@ -1,0 +1,63 @@
+name: fixhere
+
+services:
+  database:
+    image: postgres:17.12-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-fixhere}
+      POSTGRES_USER: ${POSTGRES_USER:-fixhere}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${DB_PORT:-55432}:5432"
+    volumes:
+      - database-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  backend:
+    profiles: [app]
+    build: ./backend
+    environment:
+      DB_URL: jdbc:postgresql://database:5432/${POSTGRES_DB:-fixhere}
+      POSTGRES_USER: ${POSTGRES_USER:-fixhere}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      FIXHERE_STORAGE_DIRECTORY: /app/uploads
+      FIXHERE_AI_BASE_URL: ${FIXHERE_AI_BASE_URL:-https://api.openai.com/v1}
+      FIXHERE_AI_MODEL: ${FIXHERE_AI_MODEL:-}
+      FIXHERE_AI_API_KEY: ${FIXHERE_AI_API_KEY:-}
+      FIXHERE_AI_TIMEOUT: ${FIXHERE_AI_TIMEOUT:-10s}
+    depends_on:
+      database:
+        condition: service_healthy
+    volumes:
+      - upload-data:/app/uploads
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8081/actuator/health/readiness"]
+      interval: 5s
+      timeout: 3s
+      start_period: 30s
+      retries: 30
+    restart: unless-stopped
+
+  frontend:
+    profiles: [app]
+    build: ./frontend
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/api/v1/system/status"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  database-data:
+  upload-data:

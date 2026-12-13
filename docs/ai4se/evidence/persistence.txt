@@ -1,0 +1,5 @@
+Actual Compose persistence check, 2026-12-13
+Operation: down (without -v), then up --wait
+Before: cluster=7718632972197830691; public history installed_on=2026-12-13 03:58:10.69675
+After:  cluster=7718632972197830691; public history installed_on=2026-12-13 03:58:10.69675
+PASS: same cluster and original migration row; no volume deletion or data reset.
