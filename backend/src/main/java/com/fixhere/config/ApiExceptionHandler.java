@@ -1,5 +1,6 @@
 package com.fixhere.config;
 
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -7,6 +8,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.ErrorResponseException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
@@ -19,9 +23,18 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @Override
     protected ResponseEntity<Object> handleExceptionInternal(Exception exception, Object body,
             HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-        ProblemDetail problem = body instanceof ProblemDetail existing
-                ? existing : ProblemDetail.forStatus(status);
-        problem.setProperty("code", "HTTP_" + status.value());
+        ProblemDetail problem = body instanceof ProblemDetail existing ? existing
+                : exception instanceof ErrorResponseException error ? error.getBody() : ProblemDetail.forStatus(status);
+        if (exception instanceof MethodArgumentNotValidException invalid) {
+            problem.setProperty("code", "VALIDATION_FAILED");
+            problem.setProperty("errors", invalid.getFieldErrors().stream().map(field -> Map.of(
+                    "field", field.getField(), "code", String.valueOf(field.getCode()),
+                    "message", "Check the required value and its length.")).toList());
+        } else if (exception instanceof HttpMessageNotReadableException) {
+            problem.setProperty("code", "VALIDATION_FAILED");
+        } else if (problem.getProperties() == null || !problem.getProperties().containsKey("code")) {
+            problem.setProperty("code", "HTTP_" + status.value());
+        }
         return super.handleExceptionInternal(exception, problem, headers, status, request);
     }
 

@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -21,13 +22,19 @@ class SecurityConfig {
                         .requestMatchers("/api/v1/system/status", "/api/v1/openapi", "/api/v1/openapi/**",
                                 "/api/docs", "/api/swagger-ui/**", "/actuator/health", "/actuator/health/**")
                         .permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/reports/csrf", "/api/v1/reports/options",
+                                "/api/v1/reports/mine", "/api/v1/reports/mine/*", "/api/v1/reports/following")
+                            .authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/reports", "/api/v1/reports/assistance",
+                                "/api/v1/reports/mine/*/comments").authenticated()
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/reports/following/*").authenticated()
                         .anyRequest().denyAll())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
                 .requestCache(cache -> cache.disable())
                 .formLogin(form -> form.disable())
                 .httpBasic(basic -> basic.disable())
                 .logout(logout -> logout.disable())
-                // CSRF protection stays enabled. No business mutation endpoint exists in this skeleton.
+                // Keep the session-bound CSRF check on every business mutation.
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, error) -> writeProblem(mapper,
                                 request, response, 401, "Unauthorized", "AUTHENTICATION_REQUIRED"))

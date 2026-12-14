@@ -26,10 +26,10 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-fixhere}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       FIXHERE_STORAGE_DIRECTORY: /app/uploads
-      FIXHERE_AI_BASE_URL: ${FIXHERE_AI_BASE_URL:-https://api.openai.com/v1}
+      FIXHERE_AI_BASE_URL: ${FIXHERE_AI_BASE_URL:-}
       FIXHERE_AI_MODEL: ${FIXHERE_AI_MODEL:-}
       FIXHERE_AI_API_KEY: ${FIXHERE_AI_API_KEY:-}
-      FIXHERE_AI_TIMEOUT: ${FIXHERE_AI_TIMEOUT:-10s}
+      FIXHERE_AI_TIMEOUT: ${FIXHERE_AI_TIMEOUT:-25s}
     depends_on:
       database:
         condition: service_healthy

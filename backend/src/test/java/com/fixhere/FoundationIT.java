@@ -13,6 +13,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -36,13 +37,13 @@ class FoundationIT {
     @Autowired MockMvc mvc;
 
     @Test
-    void migrationCreatesOnlyTheFoundationAndIsRecorded() {
+    void migrationsCreateReportingTablesAndAreRecorded() {
         assertThat(jdbc.queryForObject("select count(*) from public.flyway_schema_history where success = true", Integer.class))
-                .isEqualTo(1);
+                .isEqualTo(2);
         assertThat(jdbc.queryForObject("select count(*) from information_schema.schemata where schema_name = 'fixhere'",
                 Integer.class)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("select count(*) from information_schema.tables where table_schema = 'fixhere'",
-                Integer.class)).isZero();
+        assertThat(jdbc.queryForList("select table_name from information_schema.tables where table_schema = 'fixhere'",
+                String.class)).contains("ticket", "ticket_event", "ticket_comment", "ticket_follow");
     }
 
     @Test
@@ -50,7 +51,15 @@ class FoundationIT {
         // PostgreSQL search_path starts with "$user". Creating schema fixhere must not move history on restart.
         assertThat(flyway.getConfiguration().getDefaultSchema()).isEqualTo("public");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
-        assertThat(jdbc.queryForObject("select count(*) from public.flyway_schema_history", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from public.flyway_schema_history", Integer.class)).isEqualTo(2);
+    }
+
+    @Test
+    void missingDirectoryDoesNotGrantReportAccess() throws Exception {
+        mvc.perform(get("/api/v1/reports/options")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/reports/options").with(user("without-directory")))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("DIRECTORY_UNAVAILABLE"));
     }
 
     @Test
@@ -65,6 +74,7 @@ class FoundationIT {
     void openApiDescribesTheActualEndpoint() throws Exception {
         mvc.perform(get("/api/v1/openapi")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.info.title").value("FixHere API"))
+                .andExpect(jsonPath("$.paths['/api/v1/reports'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/system/status'].get").exists());
         mvc.perform(get("/api/docs")).andExpect(status().isFound())
                 .andExpect(redirectedUrl("/api/swagger-ui/index.html"));

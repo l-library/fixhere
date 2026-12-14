@@ -10,7 +10,7 @@ class OpenApiConfig {
     @Bean
     OpenAPI openApi() {
         return new OpenAPI().info(new Info().title("FixHere API").version("v1")
-                .description("Infrastructure skeleton only. Authentication and repair workflows are not implemented. "
-                        + "See API.md and docs/SRS.md for conventions and planned business rules."));
+                .description("Reporter endpoints require an authenticated session and the campus directory. "
+                        + "See API.md for CSRF and integration requirements."));
     }
 }
