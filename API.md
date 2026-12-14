@@ -9,13 +9,76 @@
 | `GET /api/docs` | 重定向至 `/api/swagger-ui/index.html` |
 | `GET /actuator/health/readiness` | 内部健康检查，包含 PostgreSQL 连通性；Nginx 不对外代理 |
 
-其他路径默认拒绝。登录、工单、上传、地图和 AI API **尚未实现**，不要把拟议用例当成现有接口。生成的 OpenAPI 是已实现接口结构的依据。下方拟议契约用于 B/C 开发前对齐，不表示接口已经开放；实现时须与生成文档核对，避免维护两套不一致的规格。
+当前分支已开放下方报修接口。正式登录、上传、地图和维修流程仍待接入，其他路径默认拒绝。已实现的接口结构以生成的 OpenAPI 为准。
 
 状态响应示例：
 
 ```json
 {"name":"FixHere","apiVersion":"v1","stage":"SKELETON"}
 ```
+
+## 成员 B 评审接口
+
+路径前缀为 `/api/v1/reports`。登录后从 `GET /csrf` 获取 `headerName` 与 `token`，在同一会话的每个 POST / PUT 中按返回的请求头名称发送令牌。账号标识只能来自服务端。目录未接入时业务请求返回 503 `DIRECTORY_UNAVAILABLE`。
+
+| 请求 | 数据边界 |
+| --- | --- |
+| `GET /options` | 有效区域和类别的 ID 及名称。区域背景不返回前端。 |
+| `POST /api/v1/reports`（前缀本身） | 创建待领取工单，保留原始描述，同步写入提交事件。201 返回本人工单。 |
+| `GET /mine`、`GET /mine/{id}` | 本人分页列表、详情与沟通。访问他人工单和不存在的工单均返回 404。 |
+| `POST /mine/{id}/comments` | 只向自己的工单补充文字，201 返回评论。状态不变。 |
+| `PUT /following/{id}`、`GET /following` | 重复关注返回 204。分页摘要仅含工单 ID、区域名称、类别名称、状态及提交时间。 |
+| `POST /assistance` | 按需请求建议，不写入工单。失败时 `available=false`，单独查重失败时 `matchingAvailable=false`，有效草稿仍可采用。 |
+
+当前联调暂按同一区域未关闭工单查重，先按地点、故障特征及时间排序，最多发送 20 份候选摘要。模型只能引用本次请求的候选及类别下标。查重结果可能遗漏或误报，不能拦截提交。候选摘要不含他人工单原文。当前输入和区域说明采用规则脱敏，仍请避免填写个人信息。
+
+后端须显式配置服务地址、模型和密钥才会发出请求。服务从 `FIXHERE_AI_BASE_URL` 构造 Chat Completions 地址，可填写含版本的基地址或完整 `/chat/completions` 路径。远程地址要求 HTTPS，不能包含账号、查询参数或片段。校内演示使用 `https://agi.tongji.edu.cn/v1/chat/completions`。请求使用 Bearer 认证、非流式 JSON，仅读取 `choices[0].message.content` 作为业务输出。若网关拒绝请求、超过时限或结果校验失败，相应建议不可用，系统不会切换到其他供应商。
+
+### 在独立演示中试用
+
+先按 [README](README.md#成员-b-独立演示) 登录。在同一会话中调用 `GET /api/v1/reports/options`，从 `areas`、`categories` 选择 ID。以下 UUID 对应演示目录的图书馆和公共照明。写请求使用 `Content-Type: application/json` 并携带上面的 CSRF 请求头。
+
+**提交报修** 直接向 `POST /api/v1/reports` 发送下列内容，无需先调用 AI。
+
+```json
+{
+  "areaId": "7c0a7c60-6dde-3cf7-9f4a-301a475c2330",
+  "categoryId": "73b82741-b33c-36ad-85a9-794c0ffc211c",
+  "locationText": "二楼东区阅览室",
+  "originalDescription": "昨天下午开始，二楼东区靠窗的第二盏灯一直闪烁，影响自习。",
+  "title": "二楼东区阅览室灯管闪烁"
+}
+```
+
+成功后从 201 响应读取 `id` 和 `status`（初始为 `UNCLAIMED`）。调用 `GET /api/v1/reports/mine/{id}` 读取 `ticket` 和 `comments`。补充说明用 `POST /api/v1/reports/mine/{id}/comments`，请求体如 `{"text":"靠窗第二盏灯仍在闪烁。"}`。
+
+**可选助手** 需要建议时，在提交前向 `POST /api/v1/reports/assistance` 发送下列内容。
+
+```json
+{
+  "areaId": "7c0a7c60-6dde-3cf7-9f4a-301a475c2330",
+  "locationText": "二楼东区阅览室",
+  "originalDescription": "昨天下午开始，二楼东区靠窗的第二盏灯一直闪烁，影响自习。"
+}
+```
+
+响应包含 `available`、可空的 `draft` 和 `locationHint`、`matches` 列表及 `matchingAvailable`。采用草稿时只更新标题、类别及地点，保留原始描述。查重不可用时不能将空列表解释为没有重复。点击关注后使用 `matches[].ticket.id`，不授予本人详情权限。
+
+### 与 SRS 0.2 目标接口的差异
+
+下表省略 `/api/v1`。左列可在本分支试用。中列是主分支拟议契约，合并前按 [#3](https://github.com/l-library/fixhere/issues/3) 与 A、C 对齐。
+
+| 本分支 | 目标 | 待对齐事项 |
+| --- | --- | --- |
+| `POST /reports` | `POST /tickets` | 标题改为必填，加入正式描述 `description`、附件，复用共享工单模型、优先级、版本和提交事件。 |
+| `GET /reports/mine` | `GET /tickets/mine` | 目前按创建时间倒序，仅支持 `page`、`size`。补齐列表投影、筛选及排序。 |
+| `GET /reports/mine/{id}` | `GET /tickets/{id}` 和 `GET /tickets/{id}/comments` | 目前只有本人详情，附完整评论。需按业务权限读取并将评论拆为独立分页。 |
+| `POST /reports/mine/{id}/comments` | `POST /tickets/{id}/comments` | 目前仅本人补充文字。字段 `text` 迁至 `content`，补充角色、状态校验与附件。 |
+| `PUT /reports/following/{id}` | `PUT` 和 `DELETE /tickets/{id}/follow` | 增加取消关注。 |
+| `GET /reports/following` | `GET /ticket-summaries` 和 `GET /ticket-summaries/{id}` | 当前只列已关注工单，需补充摘要检索、详情和关注筛选约定。 |
+| `GET /reports/options`、`GET /reports/csrf`、`POST /reports/assistance` | 待确认 | 与 A 对齐会话及目录来源，保留助手与提交分离的交互。 |
+
+本分支与 [#2](https://github.com/l-library/fixhere/pull/2) 都使用 Flyway V2 创建 `ticket`、`ticket_event`，请分库试用。合并前由 C 维护共用模型，B 接入该模型并协调评论与关注的迁移编号。只更改版本号仍会重复建表。
 
 ## 后续接口统一遵循
 
@@ -29,7 +92,7 @@
 
 ## 错误
 
-使用 `application/problem+json`（Problem Details），包含 `type/title/status`，按需包含 `detail/instance`，增加稳定的 `code`。后续表单校验增加 `errors` 数组，每项含 `field/code/message`；不回传密码、原始异常或敏感 rejectedValue。
+使用 `application/problem+json`（Problem Details），包含 `type/title/status`，按需包含 `detail/instance`，增加稳定的 `code`。报修表单校验提供 `errors` 数组，每项含 `field/code/message`；不回传密码、原始异常或敏感 rejectedValue。
 
 当前未登录访问受限路径：
 
@@ -44,7 +107,7 @@
 }
 ```
 
-当前还实现 `ACCESS_DENIED`、框架 HTTP 错误的 `HTTP_<status>`、兜底 `INTERNAL_ERROR`。以下是**后续业务接口设计要求，不是已存在的错误实现**：
+当前还实现 `ACCESS_DENIED`、框架 HTTP 错误的 `HTTP_<status>`、兜底 `INTERNAL_ERROR`。报修接口已使用下表中的 400、401、403、404，以及目录未接入时的 503 `DIRECTORY_UNAVAILABLE`。其他业务码待实现。
 
 | 状态 | 场景 | 拟议业务码 |
 | --- | --- | --- |
