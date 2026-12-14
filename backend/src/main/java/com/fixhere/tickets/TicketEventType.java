@@ -1,0 +1,6 @@
+package com.fixhere.tickets;
+
+public enum TicketEventType {
+    SUBMITTED, CLAIMED, ASSIGNED, REASSIGNED, REPAIR_RESULT_SUBMITTED,
+    ACCEPTED, REJECTED, PRIORITY_CHANGED
+}

@@ -2,7 +2,7 @@
 !theme plain
 skinparam defaultFontName SansSerif
 skinparam shadowing false
-title FixHere — 工单状态（SRS 0.2）
+title FixHere — 工单状态（SRS 0.3）
 state "待领取\nUNCLAIMED" as Unclaimed
 state "处理中\nIN_PROGRESS" as Processing
 state "待验收\nPENDING_ACCEPTANCE" as Pending
@@ -18,11 +18,17 @@ note right of Pending
   沉默不自动关闭
   待验收过久由管理员跟进
   处理中与待验收共同计入在办上限
+  提交人撤权/封禁不阻止其他有权限者验收
+  封禁账号本人不能操作
 end note
 note left of Processing
   普通评论、关注不触发状态流转
   本区域管理员可调整未关闭工单优先级
   原因可空，写事件并更新版本，不改变状态
   所有操作由后端验证权限和当前状态
+  区域/类别任一停用：禁止创建、分配及所有流程箭头
+  保留状态、处理人、结果指针和在办计数，不新增冻结状态
+  账号撤权/封禁不自动转派、删除或冻结工单
+  有效原处理人可看历史，封禁账号及旧 Session 不可访问
 end note
 @enduml
