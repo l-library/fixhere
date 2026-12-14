@@ -218,5 +218,5 @@ AI 将自由描述整理成标题、有效类别、具体位置等草稿，明�
 
 | 版本 | 变更内容 | 原因 | Issue / PR / Commit |
 | --- | --- | --- | --- |
-| 0.1 | 建立范围、职责与授权、维修闭环、AI 边界、验收标准及六张 PlantUML 图 | 用户确认初始需求与骨架设计 | 初始提交 [9d25995](https://github.com/l-library/fixhere/commit/9d25995c7dc9941c5fde44dcf9f55f72558410b1)；见 [REQ-001](ai4se/REQ-001-role-model.md)、[DES-001](ai4se/DES-001-foundation.md) |
-| 0.2 | 明确 B/C 工单模型、版本与结果关联；标题必填、优先级及筛选排序、可配置在办上限、自验收与评论权限、文本图片限制，同步接口草案与六图 | 用户确认协作契约；修正 AI 对标题可空的错误理由，并将优先级调整原因改为非必填 | 见 [DES-002](ai4se/DES-002-ticket-contract.md)；Issue/PR/Commit 待阶段整理时关联 |
+| 0.1 | 建立范围、职责与授权、维修闭环、AI 边界、验收标准及六张 PlantUML 图 | 用户确认初始需求与骨架设计 | 初始提交 [9d25995](https://github.com/l-library/fixhere/commit/9d25995c7dc9941c5fde44dcf9f55f72558410b1)；见 [C-REQ-001](ai4se/C-REQ-001-role-model.md)、[C-DES-001](ai4se/C-DES-001-foundation.md) |
+| 0.2 | 明确 B/C 工单模型、版本与结果关联；标题必填、优先级及筛选排序、可配置在办上限、自验收与评论权限、文本图片限制，同步接口草案与六图 | 用户确认协作契约；修正 AI 对标题可空的错误理由，并将优先级调整原因改为非必填 | 见 [C-DES-002](ai4se/C-DES-002-ticket-contract.md)；Issue/PR/Commit 待阶段整理时关联 |

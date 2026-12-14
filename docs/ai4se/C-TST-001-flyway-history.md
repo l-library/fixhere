@@ -1,4 +1,4 @@
-# TST-001 Flyway 历史位置漂移
+# C-TST-001 Flyway 历史位置漂移
 
 **问题：** Compose 容器重建后，迁移安装时间变化，看似持久化失败。AI 检查发现 PostgreSQL 集群 ID 未变，原 public 历史仍在；真正原因是默认 `search_path` 含 `$user`，与账号同名的 `fixhere` schema 建立后，Flyway 第二次启动换了历史表位置。删除卷重试会掩盖问题并丢失数据。
 
