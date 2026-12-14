@@ -36,21 +36,23 @@ class FoundationIT {
     @Autowired MockMvc mvc;
 
     @Test
-    void migrationCreatesOnlyTheFoundationAndIsRecorded() {
-        assertThat(jdbc.queryForObject("select count(*) from public.flyway_schema_history where success = true", Integer.class))
-                .isEqualTo(1);
+    void migrationCreatesTheFoundationAndSharedTicketTables() {
+        assertThat(jdbc.queryForList("select version from public.flyway_schema_history where success = true", String.class))
+                .contains("1", "2");
         assertThat(jdbc.queryForObject("select count(*) from information_schema.schemata where schema_name = 'fixhere'",
                 Integer.class)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("select count(*) from information_schema.tables where table_schema = 'fixhere'",
-                Integer.class)).isZero();
+        assertThat(jdbc.queryForList("select table_name from information_schema.tables where table_schema = 'fixhere'",
+                String.class)).contains("ticket", "repair_result", "ticket_event");
     }
 
     @Test
     void migrationHistoryStaysInPublicWhenTheUserNamedSchemaExists() {
         // PostgreSQL search_path starts with "$user". Creating schema fixhere must not move history on restart.
         assertThat(flyway.getConfiguration().getDefaultSchema()).isEqualTo("public");
+        int appliedMigrations = flyway.info().applied().length;
         assertThat(flyway.migrate().migrationsExecuted).isZero();
-        assertThat(jdbc.queryForObject("select count(*) from public.flyway_schema_history", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from public.flyway_schema_history where success = true",
+                Integer.class)).isEqualTo(appliedMigrations);
     }
 
     @Test
