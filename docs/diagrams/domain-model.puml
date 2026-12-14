@@ -6,7 +6,7 @@ skinparam classAttributeIconSize 0
 skinparam nodesep 45
 skinparam ranksep 55
 hide methods
-title FixHere — 核心概念模型（SRS 0.2，非数据库 DDL）
+title FixHere — 核心概念模型（SRS 0.3，非数据库 DDL）
 class Account {
   id: UUID
   enabled: boolean
@@ -23,8 +23,12 @@ class Area {
   id: UUID
   name: String
   background: String?
+  enabled: boolean
 }
-class RepairCategory
+class RepairCategory {
+  id: UUID
+  enabled: boolean
+}
 class CampusMap {
   version: Integer
 }
@@ -123,6 +127,8 @@ MapMarker "0..*" --> "1" CampusMap : 绑定版本
 note top of Account
   所有有效账号默认可报修
   职责可叠加，不全权限继承
+  封禁账号本人及旧 Session 无访问权
+  封禁不冻结工单，其他有权限者可继续处理
 end note
 note bottom of RepairScope
   维修角色 + 有效区域/类别范围
@@ -132,15 +138,22 @@ note bottom of RepairScope
 end note
 note bottom of TicketEvent
   处理结果、退回原因和操作历史保留
-  详情访问仍受权限限制
+  事件保留历史处理人关系
+  有效原处理人撤权/转派后仍可查看该单历史
+  历史查看不额外授予写权限
   优先级变更记录前后值，原因可空
 end note
 note right of Ticket
   B/C 共用模型；version 不是幂等键
   仅待验收时 pendingRepairResultId 非空
+  区域/类别停用：保留状态、处理人与结果指针
+  禁止新报修、新增分配及状态流转，不新增状态
+  既有在办记录仍计数
 end note
 note bottom of RepairResult
   每次提交独立结果，只追加不覆盖
   提交人不能验收自己的结果
+  提交人撤权/封禁不阻止其他有权限者验收
+  但区域/类别停用期间禁止通过与退回
 end note
 @enduml

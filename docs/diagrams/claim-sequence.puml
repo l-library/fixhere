@@ -2,7 +2,7 @@
 !theme plain
 skinparam defaultFontName SansSerif
 skinparam shadowing false
-title FixHere — 并发领取（目标事务语义，SRS 0.2）
+title FixHere — 并发领取（目标事务语义，SRS 0.3）
 actor "维修人员 A" as A
 actor "维修人员 B" as B
 participant "Controller / Service" as API
@@ -14,8 +14,9 @@ else
 end
 group A 的事务（示例成功方，调度顺序不固定）
   API -> API : 验证有效账号、维修职责
-  API -> DB : BEGIN；协调人员 A 的数量检查与工单 T 分配
-  API -> DB : 重验区域/类别、状态与版本；读取配置上限（默认 5）
+  API -> DB : BEGIN；配置共享锁 → 相关账号固定顺序排他锁
+  API -> DB : 区域/类别共享锁 → 工单 T 排他锁
+  API -> DB : 锁后重验身份、配对资格、引用有效性、状态与版本；读取上限（默认 5）
   API -> DB : 检查 A 的处理中 + 待验收数量
   DB --> API : 条件满足
   API -> DB : 原子分配处理人、转处理中、递增版本、写事件
@@ -23,8 +24,8 @@ group A 的事务（示例成功方，调度顺序不固定）
   API --> A : 成功
 end
 group B 的事务
-  API -> DB : BEGIN；按统一顺序协调锁/条件更新
-  API -> DB : 重新检查工单 T 当前状态
+  API -> DB : BEGIN；按相同顺序取得行锁
+  API -> DB : 重验访问权限、引用有效性与工单 T 当前状态
   DB --> API : 已由 A 领取
   API -> DB : ROLLBACK
   API --> B : 409 TICKET_ALREADY_CLAIMED
@@ -35,6 +36,9 @@ note over API,DB
   指派/转派与领取适用相同数量限制；version 不能代替人员级协调
   调低上限不撤回已有分配，但阻止新增超额分配
   不能只锁可能为空的在办工单集合
-  实现时确定统一锁/条件更新策略并编写真实数据库并发测试
+  A 的撤权/封禁、引用停用与降限参与同一锁协议
+  区域/类别停用时禁止领取、指派/转派，锁后重验防竞态
+  原处理人已封禁仍可锁其稳定账号行，不阻止合资格目标接手
+  实现后须用真实数据库并发测试验证，不以图代替证据
 end note
 @enduml

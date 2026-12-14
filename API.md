@@ -9,7 +9,7 @@
 | `GET /api/docs` | 重定向至 `/api/swagger-ui/index.html` |
 | `GET /actuator/health/readiness` | 内部健康检查，包含 PostgreSQL 连通性；Nginx 不对外代理 |
 
-其他路径默认拒绝。登录、工单、上传、地图和 AI API **尚未实现**，不要把拟议用例当成现有接口。生成的 OpenAPI 是已实现接口结构的依据。下方拟议契约用于 B/C 开发前对齐，不表示接口已经开放；实现时须与生成文档核对，避免维护两套不一致的规格。
+其他路径默认拒绝。工单目前仅有基础持久化模型；登录、工单、上传、地图和 AI API **尚未实现**，不要把拟议用例当成现有接口。生成的 OpenAPI 是已实现接口结构的依据。下方拟议契约用于 B/C 开发前对齐，不表示接口已经开放；实现时须与生成文档核对，避免维护两套不一致的规格。
 
 状态响应示例：
 
@@ -53,14 +53,16 @@
 | 403 | 职责或区域/类别范围不符 | `ACCESS_DENIED` |
 | 404 | 资源不存在；必要时隐藏无权得知的资源 | `RESOURCE_NOT_FOUND` |
 | 409 | 已被领取 | `TICKET_ALREADY_CLAIMED` |
-| 409 | 工单状态不允许当前操作 | `INVALID_TICKET_STATE` |
+| 409 | 工单状态不允许当前操作，或区域/类别停用使现有工单流程不可执行 | `INVALID_TICKET_STATE` |
 | 409 | 在办数量达到限制 | `ACTIVE_TICKET_LIMIT_REACHED` |
 | 409 | 操作基于旧工单版本 | `STALE_TICKET_VERSION` |
 | 413/415 | 文件大小/格式不符 | `UPLOAD_TOO_LARGE` / `UNSUPPORTED_FILE_TYPE` |
 
 业务权限、状态、AI 和上传规则统一见 [SRS](docs/SRS.md)，下方只约定接口边界与字段。
 
-## 拟议工单契约（SRS 0.2，尚未实现）
+A/C 的身份、配对范围授权、在办上限、行锁协议及接入路径见 [A/C 协作契约](docs/ac-contract.md)。该契约已由用户确认并纳入 SRS 0.3，但接口与锁协议尚未实现或验收；具体业务规则仍以 SRS 为准。
+
+## 拟议工单契约（SRS 0.3，尚未实现）
 
 以下路径均相对于 `/api/v1`。职责与限制以 [SRS](docs/SRS.md) 为准，不创建接口空壳；实现后的精确结构由 OpenAPI 生成。
 
@@ -81,7 +83,7 @@
 | --- | --- | --- | --- |
 | POST `/tickets` | B | 创建请求 | 201 TicketDetail |
 | GET `/tickets/mine` | B | 仅自己的报修；列表参数 | 200 分页 TicketListItem |
-| GET `/tickets/{id}` | B，C 协作 | 自己的工单或具有区域/类别等业务访问权限 | 200 TicketDetail |
+| GET `/tickets/{id}` | B，C 协作 | 自己的工单、账号仍有效的历史处理人，或具有区域/类别等业务访问权限 | 200 TicketDetail |
 | GET `/tickets/pool` | C | 合资格的 UNCLAIMED 工单；列表参数 | 200 分页 TicketListItem |
 | GET `/tickets/assigned` | C | 当前处理人为自己；列表参数 | 200 分页 TicketListItem |
 | GET `/tickets/managed` | C | 本人管理区域；列表参数 | 200 分页 TicketListItem |
@@ -99,6 +101,10 @@
 | GET `/ticket-summaries/{id}` | B | 脱敏详情 | 200 TicketSummary |
 
 `decision` 仅为 ACCEPT / REJECT。指派、转派和退回原因必填；管理员验收通过依据必填；优先级调整原因可空。所有写接口仍要求 Session 与 CSRF。关注不授予完整详情或验收权限；不提供通用修改状态或已提交报修字段的 PATCH 接口。
+
+原处理人账号仍有效时，在转派或撤销维修资格后保留该单历史访问权，覆盖完整详情、结果、事件、评论和受控附件；该路径不额外授予写权限，B/C 及文件模块须复用同一判断。账号封禁后本人及旧 Session 均被拒绝，但不要求原处理人/结果提交人仍有效才能由其他有权限人员转派或验收。
+
+创建、领取、指派/转派、提交维修结果和验收通过/退回均要求区域与类别有效。任一引用停用时，新报修返回 400 VALIDATION_FAILED，现有工单分配/流转返回 409 INVALID_TICKET_STATE，并安全说明停用原因；不改变已有状态、处理人、待验收指针或在办计数。停用不阻止有权限者查看历史，非流程操作仍按原规则执行。
 
 历史结果、事件和评论默认按 `createdAt`（事件为 `occurredAt`）升序、ID 升序分页，不套用工单优先级排序。
 

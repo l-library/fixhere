@@ -2,32 +2,45 @@
 !theme plain
 skinparam defaultFontName SansSerif
 skinparam shadowing false
-title FixHere — 维修结果与验收（目标交互，SRS 0.2）
+title FixHere — 维修结果与验收（目标交互，SRS 0.3）
 actor "当前维修人员" as Tech
 actor "报修人 / 本区域管理员" as Acceptor
 participant "Controller / Service" as API
 database PostgreSQL as DB
 Tech -> API : 处理说明、可选附件 ID、expectedVersion
-API -> API : 验证当前处理人、服务资格、处理中状态与版本
-API -> DB : 事务：新增维修结果、设待验收指针、递增版本、写事件
-DB --> API : 成功
-API --> Tech : 待验收，不等于已关闭
+API -> DB : BEGIN；相关账号固定顺序锁 → 区域/类别共享锁 → 工单锁
+API -> API : 锁后验证有效账号、当前处理人、维修资格、引用有效性、状态与版本
+alt 身份/资格/状态/版本不符，或区域/类别停用
+  API -> DB : ROLLBACK
+  API --> Tech : 拒绝，不新增结果；引用停用为 409 INVALID_TICKET_STATE
+else 条件满足
+  API -> DB : 新增维修结果、设待验收指针、递增版本、写事件；COMMIT
+  API --> Tech : 待验收，不等于已关闭
+end
 Acceptor -> API : repairResultId、decision、reason、expectedVersion
-API -> API : 验证报修人/本区域管理员、待验收状态、版本与当前结果
-alt 版本或结果不匹配，或提交人自验收
+API -> DB : BEGIN；相关账号固定顺序锁 → 区域/类别共享锁 → 工单锁
+API -> API : 锁后验证有效账号、报修人/本区域管理员、待验收状态、版本与当前结果
+alt 区域或类别停用
+  API -> DB : ROLLBACK
+  API --> Acceptor : 409 INVALID_TICKET_STATE；禁止通过或退回
+else 无验收权限、状态/版本/结果不匹配，或提交人自验收
+  API -> DB : ROLLBACK
   API --> Acceptor : 拒绝，不改变工单
 else 退回缺少理由，或管理员通过缺少依据
+  API -> DB : ROLLBACK
   API --> Acceptor : 拒绝，要求补充理由/依据
 else decision = REJECT
-  API -> DB : 事务：保留结果与处理人、清空指针、递增版本、写退回事件
-  API --> Acceptor : 回到处理中，之后可新增下一轮维修结果
+  API -> DB : 保留结果与处理人、清空指针、递增版本、写退回事件；COMMIT
+  API --> Acceptor : 回到处理中，之后须由仍合资格的当前处理人提交新结果
 else decision = ACCEPT
-  API -> DB : 事务：记录验收依据、清空指针、递增版本，转已关闭
-  API --> Acceptor : 已关闭
+  API -> DB : 记录验收依据、清空指针、递增版本，转已关闭；COMMIT
+  API --> Acceptor : 已关闭，释放在办名额
 end
 note over API,DB
-  沉默不自动验收；长时间未验收由管理员跟进
-  系统管理员身份本身不能绕过业务范围
+  封禁账号本人及旧 Session 均不能查看或操作
+  提交人撤权/封禁不阻止其他有权限者验收，仍禁止自验收
+  区域/类别停用则冻结流程，状态、处理人、指针及在办计数保留
+  沉默不自动验收；系统管理员身份本身不能绕过业务范围
   每轮维修结果只追加，不覆盖；验收事件关联对应结果
 end note
 @enduml
