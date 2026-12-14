@@ -14,7 +14,7 @@ import jakarta.persistence.Version;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
-/** Shared persistence model; authorization and workflow belong in transactional services. */
+/** Shared model; transactional services must authorize and lock before invoking internal transitions. */
 @Entity
 @Table(name = "ticket", schema = "fixhere")
 public class Ticket {
@@ -87,6 +87,121 @@ public class Ticket {
         this.priority = TicketPriority.NORMAL;
         this.createdAt = Instant.now();
         this.updatedAt = createdAt;
+    }
+
+    // Package-private transitions are not business entry points. The caller must check live
+    // authorization, active references and capacity under the A/C lock protocol, and persist
+    // the returned event (and any new result) in the same transaction. JPA owns the version;
+    // flush before projecting version/updatedAt into a response.
+    TicketEvent claim(UUID actorId, long expectedVersion) {
+        requireVersion(expectedVersion);
+        requireStatus(TicketStatus.UNCLAIMED);
+        Objects.requireNonNull(actorId);
+        TicketEvent event = new TicketEvent(this, TicketEventType.CLAIMED, actorId,
+                TicketStatus.IN_PROGRESS, actorId, null, null);
+        status = TicketStatus.IN_PROGRESS;
+        assigneeId = actorId;
+        return event;
+    }
+
+    TicketEvent assign(UUID actorId, UUID targetId, String reason, long expectedVersion) {
+        requireVersion(expectedVersion);
+        if (status != TicketStatus.UNCLAIMED && status != TicketStatus.IN_PROGRESS) {
+            throw new IllegalStateException("Ticket cannot be assigned in its current state.");
+        }
+        Objects.requireNonNull(actorId);
+        Objects.requireNonNull(targetId);
+        checkReason(reason, true);
+        if (targetId.equals(assigneeId)) {
+            throw new IllegalArgumentException("Reassignment requires a different assignee.");
+        }
+        TicketEventType type = status == TicketStatus.UNCLAIMED
+                ? TicketEventType.ASSIGNED : TicketEventType.REASSIGNED;
+        TicketEvent event = new TicketEvent(this, type, actorId,
+                TicketStatus.IN_PROGRESS, targetId, null, reason);
+        status = TicketStatus.IN_PROGRESS;
+        assigneeId = targetId;
+        return event;
+    }
+
+    TicketEvent submitRepairResult(RepairResult result, long expectedVersion) {
+        requireVersion(expectedVersion);
+        requireStatus(TicketStatus.IN_PROGRESS);
+        Objects.requireNonNull(result);
+        if (!id.equals(result.getTicketId()) || !assigneeId.equals(result.getSubmittedById())) {
+            throw new IllegalArgumentException("Repair result must belong to this ticket and its current assignee.");
+        }
+        String text = result.getDescription();
+        if (text == null || text.isBlank() || text.length() > 5000) {
+            throw new IllegalArgumentException("Repair description is required and must not exceed 5000 characters.");
+        }
+        TicketEvent event = new TicketEvent(this, TicketEventType.REPAIR_RESULT_SUBMITTED,
+                result.getSubmittedById(), TicketStatus.PENDING_ACCEPTANCE, assigneeId, result.getId(), null);
+        status = TicketStatus.PENDING_ACCEPTANCE;
+        pendingRepairResultId = result.getId();
+        return event;
+    }
+
+    TicketEvent accept(UUID actorId, RepairResult result, String reason, long expectedVersion) {
+        requirePendingResult(actorId, result, expectedVersion);
+        // A non-reporter can only use the administrator path, which requires a basis.
+        // The caller still has to verify that path's role and managed area.
+        checkReason(reason, !reporterId.equals(actorId));
+        TicketEvent event = new TicketEvent(this, TicketEventType.ACCEPTED, actorId,
+                TicketStatus.CLOSED, assigneeId, result.getId(), reason);
+        status = TicketStatus.CLOSED;
+        pendingRepairResultId = null;
+        return event;
+    }
+
+    TicketEvent reject(UUID actorId, RepairResult result, String reason, long expectedVersion) {
+        requirePendingResult(actorId, result, expectedVersion);
+        checkReason(reason, true);
+        TicketEvent event = new TicketEvent(this, TicketEventType.REJECTED, actorId,
+                TicketStatus.IN_PROGRESS, assigneeId, result.getId(), reason);
+        status = TicketStatus.IN_PROGRESS;
+        pendingRepairResultId = null;
+        return event;
+    }
+
+    private void requireVersion(long expectedVersion) {
+        if (expectedVersion < 0) {
+            throw new IllegalArgumentException("Expected version must not be negative.");
+        }
+        if (version == null) {
+            throw new IllegalStateException("Ticket must be persisted before a workflow transition.");
+        }
+        if (version != expectedVersion) {
+            throw new IllegalStateException("Stale ticket version.");
+        }
+    }
+
+    private void requireStatus(TicketStatus expected) {
+        if (status != expected) {
+            throw new IllegalStateException("Ticket is not " + expected + ".");
+        }
+    }
+
+    private void requirePendingResult(UUID actorId, RepairResult result, long expectedVersion) {
+        requireVersion(expectedVersion);
+        requireStatus(TicketStatus.PENDING_ACCEPTANCE);
+        Objects.requireNonNull(actorId);
+        Objects.requireNonNull(result);
+        if (!id.equals(result.getTicketId()) || !pendingRepairResultId.equals(result.getId())) {
+            throw new IllegalArgumentException("Repair result is not the current pending result.");
+        }
+        if (actorId.equals(result.getSubmittedById())) {
+            throw new IllegalArgumentException("Repair result submitter cannot accept or reject their own result.");
+        }
+    }
+
+    private static void checkReason(String reason, boolean required) {
+        if (required && (reason == null || reason.isBlank())) {
+            throw new IllegalArgumentException("A non-blank reason is required.");
+        }
+        if (reason != null && reason.length() > 1000) {
+            throw new IllegalArgumentException("Reason must not exceed 1000 characters.");
+        }
     }
 
     @PreUpdate

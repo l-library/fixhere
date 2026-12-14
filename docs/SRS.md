@@ -85,7 +85,7 @@ AI 将自由描述整理成标题、有效类别、具体位置等草稿，明�
 
 ![核心领域类图](diagrams/domain-model.svg)
 
-[PlantUML 源码](diagrams/domain-model.puml)。这是需求层的概念模型，不是数据库 DDL。Ticket、RepairResult、TicketEvent 已有基础持久化模型与迁移；账号/区域引用、附件关系、授权及业务流程仍待接入。模型强调职责、区域/类别范围、工单当前状态和历史记录，不能据此认为全部关系或业务已实现。
+[PlantUML 源码](diagrams/domain-model.puml)。这是需求层的概念模型，不是数据库 DDL。Ticket、RepairResult、TicketEvent 已有持久化模型与迁移，Ticket 已有领取、指派/转派、提交结果、通过/退回的包内流转方法；账号/区域引用、附件关系、授权、事务锁及业务 API 仍待接入。模型强调职责、区域/类别范围、工单当前状态和历史记录，不能据此认为全部关系或业务已实现。
 
 - Account 的基础报修能力不需要单独授予 REPORTER 角色。
 - RepairScope 按区域与类别表达维修资格，ManagedArea 表达区域管理范围。

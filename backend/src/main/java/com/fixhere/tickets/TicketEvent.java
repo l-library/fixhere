@@ -1,6 +1,7 @@
 package com.fixhere.tickets;
 
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -11,7 +12,7 @@ import jakarta.persistence.Table;
 import jakarta.validation.constraints.Size;
 import org.hibernate.annotations.Immutable;
 
-/** Append-only audit record; workflow services will create the remaining event types. */
+/** Append-only audit snapshot, persisted together with its ticket transition. */
 @Entity
 @Immutable
 @Table(name = "ticket_event", schema = "fixhere")
@@ -63,7 +64,25 @@ public class TicketEvent {
 
     protected TicketEvent() {}
 
+    TicketEvent(Ticket ticket, TicketEventType type, UUID actorId, TicketStatus toStatus,
+                UUID assigneeId, UUID repairResultId, String reason) {
+        this.id = UUID.randomUUID();
+        this.ticketId = ticket.getId();
+        this.type = Objects.requireNonNull(type);
+        this.actorId = Objects.requireNonNull(actorId);
+        this.occurredAt = Instant.now();
+        this.fromStatus = ticket.getStatus();
+        this.toStatus = Objects.requireNonNull(toStatus);
+        this.previousAssigneeId = ticket.getAssigneeId();
+        this.assigneeId = assigneeId;
+        this.repairResultId = repairResultId;
+        this.reason = reason;
+    }
+
     public static TicketEvent submitted(Ticket ticket) {
+        if (ticket.getStatus() != TicketStatus.UNCLAIMED) {
+            throw new IllegalStateException("Submission event requires an unclaimed ticket.");
+        }
         TicketEvent event = new TicketEvent();
         event.id = UUID.randomUUID();
         event.ticketId = ticket.getId();

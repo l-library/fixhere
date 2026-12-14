@@ -1,6 +1,12 @@
 package com.fixhere.tickets;
 
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.BrokenBarrierException;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.OptimisticLockException;
 import org.junit.jupiter.api.Test;
@@ -9,10 +15,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -205,14 +211,175 @@ class TicketPersistenceIT {
         Ticket stale = persistTicket();
         entityManager.detach(stale);
         Ticket current = tickets.findById(stale.getId()).orElseThrow();
-        // Exercise JPA versioning without adding a public state/priority setter.
-        ReflectionTestUtils.setField(current, "priority", TicketPriority.HIGH);
+        entityManager.persist(current.claim(UUID.randomUUID(), current.getVersion()));
         entityManager.flush();
         assertThat(current.getVersion()).isEqualTo(stale.getVersion() + 1);
         assertThat(current.getUpdatedAt()).isAfterOrEqualTo(current.getCreatedAt());
         entityManager.clear();
 
         assertThatThrownBy(() -> entityManager.merge(stale)).isInstanceOf(OptimisticLockException.class);
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void workflowCommitsIndependentRoundsVersionsAndEveryAuditSnapshot() {
+        UUID technician = UUID.randomUUID();
+        UUID replacement = UUID.randomUUID();
+        UUID administrator = UUID.randomUUID();
+        UUID ticketId = new TransactionTemplate(transactionManager).execute(transaction -> {
+            Ticket ticket = persistTicket();
+            entityManager.persist(TicketEvent.submitted(ticket));
+            entityManager.persist(ticket.assign(administrator, technician, "安排维修", 0));
+            entityManager.flush();
+            assertThat(ticket.getVersion()).isEqualTo(1);
+
+            RepairResult first = new RepairResult(ticket.getId(), technician, "第一轮维修");
+            entityManager.persist(first);
+            entityManager.persist(ticket.submitRepairResult(first, 1));
+            entityManager.flush();
+            assertThat(ticket.getVersion()).isEqualTo(2);
+            assertThat(activeCount(technician)).isEqualTo(1);
+
+            TicketEvent rejected = ticket.reject(ticket.getReporterId(), first, "仍需处理", 2);
+            entityManager.persist(rejected);
+            entityManager.flush();
+            assertThat(ticket.getVersion()).isEqualTo(3);
+            assertThat(activeCount(technician)).isEqualTo(1);
+
+            TicketEvent reassigned = ticket.assign(administrator, replacement, "交接处理", 3);
+            entityManager.persist(reassigned);
+            entityManager.flush();
+            assertThat(ticket.getVersion()).isEqualTo(4);
+            assertThat(activeCount(technician)).isZero();
+            assertThat(activeCount(replacement)).isEqualTo(1);
+
+            RepairResult second = new RepairResult(ticket.getId(), replacement, "第二轮维修");
+            entityManager.persist(second);
+            entityManager.persist(ticket.submitRepairResult(second, 4));
+            entityManager.flush();
+            assertThat(ticket.getVersion()).isEqualTo(5);
+            assertThat(activeCount(replacement)).isEqualTo(1);
+
+            TicketEvent accepted = ticket.accept(administrator, second, "现场核验修复", 5);
+            entityManager.persist(accepted);
+            entityManager.flush();
+            assertThat(ticket.getVersion()).isEqualTo(6);
+            assertThat(activeCount(replacement)).isZero();
+            entityManager.clear();
+
+            assertThat(entityManager.find(RepairResult.class, first.getId()).getDescription()).isEqualTo("第一轮维修");
+            assertThat(entityManager.find(RepairResult.class, second.getId()).getDescription()).isEqualTo("第二轮维修");
+            TicketEvent loadedRejection = entityManager.find(TicketEvent.class, rejected.getId());
+            assertThat(loadedRejection.getRepairResultId()).isEqualTo(first.getId());
+            assertThat(loadedRejection.getFromStatus()).isEqualTo(TicketStatus.PENDING_ACCEPTANCE);
+            assertThat(loadedRejection.getToStatus()).isEqualTo(TicketStatus.IN_PROGRESS);
+            TicketEvent loadedReassignment = entityManager.find(TicketEvent.class, reassigned.getId());
+            assertThat(loadedReassignment.getPreviousAssigneeId()).isEqualTo(technician);
+            assertThat(loadedReassignment.getAssigneeId()).isEqualTo(replacement);
+            assertThat(loadedReassignment.getReason()).isEqualTo("交接处理");
+            TicketEvent loadedAcceptance = entityManager.find(TicketEvent.class, accepted.getId());
+            assertThat(loadedAcceptance.getRepairResultId()).isEqualTo(second.getId());
+            assertThat(loadedAcceptance.getReason()).isEqualTo("现场核验修复");
+            return ticket.getId();
+        });
+
+        assertThat(jdbc.queryForObject("SELECT status FROM fixhere.ticket WHERE id = ?", String.class, ticketId))
+                .isEqualTo("CLOSED");
+        assertThat(jdbc.queryForObject("SELECT version FROM fixhere.ticket WHERE id = ?", Long.class, ticketId))
+                .isEqualTo(6);
+        assertThat(jdbc.queryForObject("SELECT pending_repair_result_id FROM fixhere.ticket WHERE id = ?",
+                UUID.class, ticketId)).isNull();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM fixhere.repair_result WHERE ticket_id = ?",
+                Integer.class, ticketId)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM fixhere.ticket_event WHERE ticket_id = ?",
+                Integer.class, ticketId)).isEqualTo(7);
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void ticketResultAndEventAllRollBackAfterAFlushedWorkflowFailure() {
+        UUID technician = UUID.randomUUID();
+        UUID ticketId = new TransactionTemplate(transactionManager).execute(transaction -> {
+            Ticket ticket = persistTicket();
+            entityManager.persist(ticket.claim(technician, 0));
+            return ticket.getId();
+        });
+
+        assertThatThrownBy(() -> new TransactionTemplate(transactionManager).executeWithoutResult(transaction -> {
+            Ticket ticket = tickets.findById(ticketId).orElseThrow();
+            RepairResult result = new RepairResult(ticketId, technician, "维修说明");
+            entityManager.persist(result);
+            entityManager.persist(ticket.submitRepairResult(result, ticket.getVersion()));
+            entityManager.flush();
+            throw new IllegalStateException("simulated workflow failure after flush");
+        })).isInstanceOf(IllegalStateException.class).hasMessage("simulated workflow failure after flush");
+
+        assertThat(jdbc.queryForObject("SELECT status FROM fixhere.ticket WHERE id = ?", String.class, ticketId))
+                .isEqualTo("IN_PROGRESS");
+        assertThat(jdbc.queryForObject("SELECT version FROM fixhere.ticket WHERE id = ?", Long.class, ticketId))
+                .isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT pending_repair_result_id FROM fixhere.ticket WHERE id = ?",
+                UUID.class, ticketId)).isNull();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM fixhere.repair_result WHERE ticket_id = ?",
+                Integer.class, ticketId)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM fixhere.ticket_event WHERE ticket_id = ?",
+                Integer.class, ticketId)).isEqualTo(1);
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void competingTransactionsCannotCommitTwoClaimsOrALosingAuditEvent() throws Exception {
+        UUID ticketId = new TransactionTemplate(transactionManager).execute(transaction -> persistTicket().getId());
+        UUID firstActor = UUID.randomUUID();
+        UUID secondActor = UUID.randomUUID();
+        CyclicBarrier start = new CyclicBarrier(2);
+        // This checks the aggregate's @Version backstop, not the not-yet-integrated A/C lock protocol.
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> raceClaim(ticketId, firstActor, start));
+            var second = executor.submit(() -> raceClaim(ticketId, secondActor, start));
+            assertThat(List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(true, false);
+        }
+        UUID winner = jdbc.queryForObject("SELECT assignee_id FROM fixhere.ticket WHERE id = ?", UUID.class, ticketId);
+        assertThat(winner).isIn(firstActor, secondActor);
+        assertThat(jdbc.queryForObject("SELECT version FROM fixhere.ticket WHERE id = ?", Long.class, ticketId))
+                .isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM fixhere.ticket_event WHERE ticket_id = ?",
+                Integer.class, ticketId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT actor_id FROM fixhere.ticket_event WHERE ticket_id = ?",
+                UUID.class, ticketId)).isEqualTo(winner);
+    }
+
+    private boolean raceClaim(UUID ticketId, UUID actorId, CyclicBarrier start) {
+        try {
+            new TransactionTemplate(transactionManager).executeWithoutResult(transaction -> {
+                Ticket ticket = tickets.findById(ticketId).orElseThrow();
+                await(start);
+                entityManager.persist(ticket.claim(actorId, ticket.getVersion()));
+                entityManager.flush();
+            });
+            return true;
+        } catch (OptimisticLockException | OptimisticLockingFailureException expected) {
+            return false;
+        }
+    }
+
+    private static void await(CyclicBarrier start) {
+        try {
+            start.await(10, TimeUnit.SECONDS);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Claim race interrupted", exception);
+        } catch (BrokenBarrierException | TimeoutException exception) {
+            throw new IllegalStateException("Claim race did not synchronize", exception);
+        }
+    }
+
+    private int activeCount(UUID assigneeId) {
+        return jdbc.queryForObject("""
+                SELECT count(*) FROM fixhere.ticket
+                WHERE assignee_id = ? AND status IN ('IN_PROGRESS', 'PENDING_ACCEPTANCE')
+                """, Integer.class, assigneeId);
     }
 
     private Ticket persistTicket() {

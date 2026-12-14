@@ -2,7 +2,7 @@
 
 校园设施故障定位与协同维修系统 · [CST3492 Assignment B](docs/AY202627S1-CST3492-Assignment-B.md) · [GitHub 仓库](https://github.com/l-library/fixhere)
 
-**当前是可运行的工程骨架，已增加共享工单持久化模型。** 已有状态接口、安全与错误处理、OpenAPI、数据库迁移和测试；登录、工单流程、地图、上传及 AI 业务接口尚未实现。目标需求见 [SRS 0.3](docs/SRS.md)。[原项目方案](docs/项目方案.md)保留为背景。
+**当前是可运行的工程骨架，已增加共享工单模型和内部状态流转。** 已有状态接口、安全与错误处理、OpenAPI、数据库迁移和测试；登录、授权接入、工单业务 API、地图、上传及 AI 业务接口尚未实现。目标需求见 [SRS 0.3](docs/SRS.md)。[原项目方案](docs/项目方案.md)保留为背景。
 
 ## 技术结构
 
@@ -12,7 +12,7 @@
 浏览器 → Vite（开发）或 Nginx（Compose）→ /api → Spring MVC → PostgreSQL
 ```
 
-- `backend/`：`system` 状态接口与 `config` 基础设施；`tickets` 已有共享 Ticket、RepairResult、TicketEvent 持久化模型及 V2 迁移，尚无工单 Controller/流程 Service。业务按职责逐步增加，使用 Controller → Service → Repository。
+- `backend/`：`system` 状态接口与 `config` 基础设施；`tickets` 已有共享 Ticket、RepairResult、TicketEvent 持久化模型及 V2 迁移，以及包内领取、指派/转派、提交结果、通过/退回方法，尚无工单 Controller/流程 Service。业务按职责逐步增加，使用 Controller → Service → Repository。
 - `frontend/`：中文骨架页，通过 fetch 请求真实后端；不展示伪造业务数据。
 - `compose.yaml`：数据库和上传卷持久化；后端不暴露宿主机端口。
 
@@ -83,7 +83,7 @@ Windows Maven 命令换成 `.\mvnw.cmd`。Playwright 若提示缺系统库，交
 - `.env`、密钥和备份不提交 Git，不把 AI 密钥放进 `VITE_*`。新增容器配置须显式传入 Compose，不能只写进 `.env`。
 - `down` 保留卷，**`down -v` 会删除数据库与文件**。修改 `.env` 也不会修改已有数据库账号的密码。
 - 当前无默认账号或演示数据。Flyway 历史固定在 `public`，业务实体显式使用 `fixhere` schema。
-- 工单模型尚未接入账号/区域外键、受控附件或授权服务，不能作为可用业务入口。创建工单与 SUBMITTED 事件须由 B 的业务 Service 同事务保存；领取、指派等还需 C 的事务与人员级并发控制，`version` 不能代替在办上限检查。
+- 工单模型尚未接入账号/区域外键、受控附件或授权服务，不能作为可用业务入口。内部流转检查版本、状态、当前处理人/结果、自验收及文本约束，并返回待保存事件，不自行持久化或授权。创建工单与 SUBMITTED 事件须由 B 的业务 Service 同事务保存；C 的共同业务入口仍须先按契约加锁并重验授权、引用与在办上限，再原子保存工单/结果/事件，`version` 不能代替人员级并发控制。
 - 默认配置仅供本地演示；对外部署另行确认 TLS、Cookie Secure 和备份恢复。Windows、远程 CI、真实 AI 与恢复流程尚未实测。
 
 ## 协作文档
