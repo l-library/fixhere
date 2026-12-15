@@ -1,0 +1,53 @@
+export interface Option { id: string; name: string }
+export interface Options { areas: Option[]; categories: Option[] }
+export interface AssistInput { areaId: string; originalDescription: string; locationText: string }
+export interface ReportInput extends AssistInput { categoryId: string; title: string; description: string }
+export type Status = 'UNCLAIMED' | 'IN_PROGRESS' | 'PENDING_ACCEPTANCE' | 'CLOSED';
+export type Priority = 'HIGH' | 'NORMAL' | 'LOW';
+
+interface TicketInfo {
+  id: string;
+  areaId: string;
+  areaName: string;
+  categoryId: string;
+  categoryName: string;
+  priority: Priority;
+  status: Status;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface TicketSummary extends TicketInfo { safeSummary: string | null; following: boolean }
+export interface TicketListItem extends TicketInfo { title: string; assigneeId: string | null; version: number }
+export interface TicketDetail extends TicketListItem, ReportInput {
+  reporterId: string;
+  attachmentIds: string[];
+  pendingRepairResultId: string | null;
+  pendingRepairResult: {
+    id: string; ticketId: string; description: string; submittedById: string; createdAt: string; attachmentIds: string[];
+  } | null;
+  canComment: boolean;
+}
+export interface Comment {
+  id: string;
+  ticketId: string;
+  authorId: string;
+  content: string;
+  mine: boolean;
+  createdAt: string;
+  attachmentIds: string[];
+}
+export interface Draft { title: string; categoryId: string | null; locationText: string }
+export interface Suggestion {
+  available: boolean;
+  matchingAvailable?: boolean;
+  draft: Draft | null;
+  locationHint: string | null;
+  matches: { ticket: TicketSummary; reason: string }[];
+}
+export interface Page<T> {
+  items: T[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}

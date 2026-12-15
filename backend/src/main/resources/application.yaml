@@ -51,7 +51,7 @@ fixhere:
   storage:
     directory: ${FIXHERE_STORAGE_DIRECTORY:./var/uploads}
   ai:
-    base-url: ${FIXHERE_AI_BASE_URL:https://api.openai.com/v1}
+    base-url: ${FIXHERE_AI_BASE_URL:}
     model: ${FIXHERE_AI_MODEL:}
     api-key: ${FIXHERE_AI_API_KEY:}
-    timeout: ${FIXHERE_AI_TIMEOUT:10s}
+    timeout: ${FIXHERE_AI_TIMEOUT:25s}
