@@ -13,6 +13,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -42,7 +43,7 @@ class FoundationIT {
         assertThat(jdbc.queryForObject("select count(*) from information_schema.schemata where schema_name = 'fixhere'",
                 Integer.class)).isEqualTo(1);
         assertThat(jdbc.queryForList("select table_name from information_schema.tables where table_schema = 'fixhere'",
-                String.class)).contains("ticket", "repair_result", "ticket_event",
+                String.class)).contains("ticket", "repair_result", "ticket_event", "ticket_comment", "ticket_follow",
                 "account", "account_role", "repair_scope", "managed_area",
                 "area", "repair_category", "campus_map", "map_marker", "stored_file", "repair_policy");
     }
@@ -58,6 +59,14 @@ class FoundationIT {
     }
 
     @Test
+    void missingDirectoryDoesNotGrantReportAccess() throws Exception {
+        mvc.perform(get("/api/v1/reports/options")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/reports/options").with(user("without-directory")))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("DIRECTORY_UNAVAILABLE"));
+    }
+
+    @Test
     void databaseReadinessAndStatusAreAvailableWithoutAi() throws Exception {
         mvc.perform(get("/actuator/health/readiness")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"));
@@ -69,6 +78,7 @@ class FoundationIT {
     void openApiDescribesTheActualEndpoint() throws Exception {
         mvc.perform(get("/api/v1/openapi")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.info.title").value("FixHere API"))
+                .andExpect(jsonPath("$.paths['/api/v1/tickets'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/system/status'].get").exists());
         mvc.perform(get("/api/docs")).andExpect(status().isFound())
                 .andExpect(redirectedUrl("/api/swagger-ui/index.html"));

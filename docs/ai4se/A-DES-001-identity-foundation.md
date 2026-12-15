@@ -18,7 +18,7 @@
 
 ## 产出与实际验证
 
-- 迁移与实体：[V3__identity_locations_files.sql](../../backend/src/main/resources/db/migration/V3__identity_locations_files.sql)、`identity/`、`locations/`、`files/` 包。
+- 迁移与实体：[V4__identity_locations_files.sql](../../backend/src/main/resources/db/migration/V4__identity_locations_files.sql)、`identity/`、`locations/`、`files/` 包。A 最初占用 V3，与 B 的 `V3__ticket_comments_and_follows.sql` 编号冲突，合并时改为 V4（在其他模块已使用 V3 后协调编号）。
 - 接口与锁：[AuthController](../../backend/src/main/java/com/fixhere/identity/AuthController.java)、[IdentityService](../../backend/src/main/java/com/fixhere/identity/IdentityService.java)、[FileStorageService](../../backend/src/main/java/com/fixhere/files/FileStorageService.java)。
 - 实际执行：`./mvnw -B -q compile` 与 `./mvnw -B -q test` 通过，45 个单元/MVC 测试无失败；前端 `npm run build`、`npm test`（4 项）通过。
-- 未执行：PostgreSQL 集成测试（本机 Docker 不可用）、完整 Compose 与端到端联调；JPA `validate` 与 V3 迁移在真实数据库上的验证仍待补。
+- 未执行：PostgreSQL 集成测试（本机 Docker 不可用）、完整 Compose 与端到端联调；JPA `validate` 与 V4 迁移在真实数据库上的验证仍待补。

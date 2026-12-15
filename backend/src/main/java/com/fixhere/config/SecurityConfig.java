@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
@@ -74,6 +75,8 @@ class SecurityConfig {
                                 "/api/docs", "/api/swagger-ui/**", "/actuator/health", "/actuator/health/**",
                                 "/api/v1/auth/csrf", "/api/v1/auth/login")
                         .permitAll()
+                        // All business APIs (A identity/locations/files + B reporting) require a session.
+                        // A single /api/v1/** rule covers every module and cannot be bypassed by a new path.
                         .requestMatchers("/api/v1/**").authenticated()
                         .anyRequest().denyAll())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
@@ -83,6 +86,7 @@ class SecurityConfig {
                 .formLogin(form -> form.disable())
                 .httpBasic(basic -> basic.disable())
                 .logout(logout -> logout.disable())
+                // Keep the session-bound CSRF check on every business mutation.
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, error) -> writeProblem(mapper,
                                 request, response, 401, "Unauthorized", "AUTHENTICATION_REQUIRED"))
