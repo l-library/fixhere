@@ -17,6 +17,11 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  servlet:
+    multipart:
+      # Business limits are 50 MiB / 100 MiB; allow multipart framing overhead.
+      max-file-size: 55MB
+      max-request-size: 110MB
 server:
   port: ${SERVER_PORT:8081}
   servlet:
@@ -48,6 +53,11 @@ springdoc:
     path: /api/docs
     disable-swagger-default-url: true
 fixhere:
+  bootstrap:
+    admin:
+      username: ${FIXHERE_BOOTSTRAP_ADMIN_USERNAME:}
+      password: ${FIXHERE_BOOTSTRAP_ADMIN_PASSWORD:}
+      display-name: ${FIXHERE_BOOTSTRAP_ADMIN_DISPLAY_NAME:系统管理员}
   storage:
     directory: ${FIXHERE_STORAGE_DIRECTORY:./var/uploads}
   ai:

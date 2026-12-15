@@ -1,10 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Alert, Button, Card, ConfigProvider, Space, Tag, Typography } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
-import { Link, Route, Routes } from 'react-router-dom';
+import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import { getSystemStatus, type SystemStatus } from './api/system';
+import { AuthProvider, useAuth } from './features/identity/AuthContext';
+import { LoginPage } from './features/identity/LoginPage';
+import { AccountAdminPage } from './features/identity/AccountAdminPage';
+import { LocationAdminPage } from './features/locations/LocationAdminPage';
 
 function FoundationPage() {
+  const { me, logout } = useAuth();
   const [status, setStatus] = useState<SystemStatus>();
   const [error, setError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
@@ -19,17 +24,23 @@ function FoundationPage() {
     return () => controller.abort();
   }, [attempt]);
 
+  const isAdmin = me?.roles.includes('SYSTEM_ADMIN') ?? false;
+
   return (
     <main className="page">
       <header className="masthead">
         <span className="wordmark">FixHere<span className="brand-dot">.</span></span>
-        <Tag color="green">工程骨架 · 0.1</Tag>
+        <Space wrap>
+          {me ? <Tag color="green">{me.displayName}</Tag> : <Tag>未登录</Tag>}
+          <Link to="/login">{me ? '切换账号' : '登录'}</Link>
+          {me && <Button size="small" onClick={() => void logout()}>退出</Button>}
+        </Space>
       </header>
       <section className="intro" aria-labelledby="page-title">
         <span className="eyebrow">校园设施故障定位与协同维修系统</span>
         <Typography.Title id="page-title">让校园里的问题，<br />有处可报，有迹可循。</Typography.Title>
         <Typography.Paragraph className="lead">
-          从地图上的一个地点，到一次经过确认的修复。<br />当前页面用于验证工程连接，尚未开放实际报修。
+          从地图上的一个地点，到一次经过确认的修复。<br />当前页面用于验证工程连接，报修流程由各模块逐步接入。
         </Typography.Paragraph>
       </section>
       <section className="cards" aria-label="工程状态与业务边界">
@@ -45,7 +56,16 @@ function FoundationPage() {
           </Space>
           <p className="muted">此检查仅验证 API 连通，不代表报修功能已经实现。</p>
         </Card>
-        <Card title="02 / 计划中的维修闭环">
+        <Card title="02 / 配置入口">
+          {isAdmin ? (
+            <Space direction="vertical">
+              <Link to="/admin/accounts">账号与职责配置</Link>
+              <Link to="/admin/locations">区域、类别与地图配置</Link>
+            </Space>
+          ) : (
+            <Alert type="info" title="配置入口仅对系统管理员开放"
+              description="登录具有系统管理职责的账号后可维护账号、区域、类别与地图。" />
+          )}
           <ol className="workflow">
             <li><strong>待领取</strong><span>选择区域，说明现场问题</span></li>
             <li><strong>处理中</strong><span>合资格人员领取，沟通并维修</span></li>
@@ -61,13 +81,34 @@ function FoundationPage() {
   );
 }
 
+function AdminRoute({ children }: { children: React.ReactNode }) {
+  const { me, loading } = useAuth();
+  if (loading) return <main className="page"><Typography.Text>正在检查登录状态…</Typography.Text></main>;
+  if (!me) return <Navigate to="/login" replace />;
+  if (!me.roles.includes('SYSTEM_ADMIN')) {
+    return <main className="page"><Alert type="error" title="无权访问" description="需要系统管理职责。" /></main>;
+  }
+  return children;
+}
+
+function AppRoutes() {
+  return (
+    <Routes>
+      <Route path="/" element={<FoundationPage />} />
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/admin/accounts" element={<AdminRoute><AccountAdminPage /></AdminRoute>} />
+      <Route path="/admin/locations" element={<AdminRoute><LocationAdminPage /></AdminRoute>} />
+      <Route path="*" element={<main className="page"><Typography.Title>页面不存在</Typography.Title><Link to="/">返回首页</Link></main>} />
+    </Routes>
+  );
+}
+
 export function App() {
   return (
     <ConfigProvider locale={zhCN} theme={{ token: { colorPrimary: '#246a56', borderRadius: 12, fontFamily: 'system-ui, sans-serif' } }}>
-      <Routes>
-        <Route path="/" element={<FoundationPage />} />
-        <Route path="*" element={<main className="page"><Typography.Title>页面不存在</Typography.Title><Link to="/">返回首页</Link></main>} />
-      </Routes>
+      <AuthProvider>
+        <AppRoutes />
+      </AuthProvider>
     </ConfigProvider>
   );
 }

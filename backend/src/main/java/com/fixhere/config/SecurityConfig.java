@@ -7,27 +7,82 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.ProviderManager;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 import tools.jackson.databind.ObjectMapper;
+import com.fixhere.identity.Account;
+import com.fixhere.identity.AccountPrincipal;
+import com.fixhere.identity.AccountRepository;
 
 @Configuration(proxyBeanMethods = false)
 class SecurityConfig {
+
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectMapper mapper) throws Exception {
+    PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+
+    @Bean
+    UserDetailsService userDetailsService(AccountRepository accounts) {
+        return username -> accounts.findByUsername(username)
+                .filter(Account::isEnabled)
+                .map(account -> new AccountPrincipal(account.getId(), account.getUsername(),
+                        account.getPasswordHash(), account.getRoles().stream()
+                                .map(role -> (org.springframework.security.core.GrantedAuthority)
+                                        new org.springframework.security.core.authority.SimpleGrantedAuthority(
+                                                "ROLE_" + role.name()))
+                                .toList()))
+                .orElseThrow(() -> new UsernameNotFoundException("Account is unknown or disabled."));
+    }
+
+    @Bean
+    AuthenticationManager authenticationManager(UserDetailsService userDetailsService, PasswordEncoder encoder) {
+        DaoAuthenticationProvider provider = new DaoAuthenticationProvider(userDetailsService);
+        provider.setPasswordEncoder(encoder);
+        return new ProviderManager(provider);
+    }
+
+    @Bean
+    SecurityContextRepository securityContextRepository() {
+        return new HttpSessionSecurityContextRepository();
+    }
+
+    @Bean
+    CsrfTokenRepository csrfTokenRepository() {
+        // Session-backed token: /auth/csrf hands it to the same-origin SPA.
+        return new org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository();
+    }
+
+    @Bean
+    SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectMapper mapper,
+                                            SecurityContextRepository contextRepository,
+                                            CsrfTokenRepository csrfRepository) throws Exception {
         return http
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/v1/system/status", "/api/v1/openapi", "/api/v1/openapi/**",
-                                "/api/docs", "/api/swagger-ui/**", "/actuator/health", "/actuator/health/**")
+                                "/api/docs", "/api/swagger-ui/**", "/actuator/health", "/actuator/health/**",
+                                "/api/v1/auth/csrf", "/api/v1/auth/login")
                         .permitAll()
+                        .requestMatchers("/api/v1/**").authenticated()
                         .anyRequest().denyAll())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
+                .securityContext(context -> context.securityContextRepository(contextRepository))
+                .csrf(csrf -> csrf.csrfTokenRepository(csrfRepository))
                 .requestCache(cache -> cache.disable())
                 .formLogin(form -> form.disable())
                 .httpBasic(basic -> basic.disable())
                 .logout(logout -> logout.disable())
-                // CSRF protection stays enabled. No business mutation endpoint exists in this skeleton.
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, error) -> writeProblem(mapper,
                                 request, response, 401, "Unauthorized", "AUTHENTICATION_REQUIRED"))

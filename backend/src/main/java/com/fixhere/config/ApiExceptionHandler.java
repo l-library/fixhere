@@ -25,6 +25,21 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return super.handleExceptionInternal(exception, problem, headers, status, request);
     }
 
+    @ExceptionHandler(org.springframework.security.core.AuthenticationException.class)
+    ProblemDetail handleAuthentication(org.springframework.security.core.AuthenticationException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED,
+                "Invalid username or password.");
+        problem.setProperty("code", "AUTHENTICATION_REQUIRED");
+        return problem;
+    }
+
+    @ExceptionHandler(ApiProblemException.class)
+    ProblemDetail handleApiProblem(ApiProblemException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(exception.status(), exception.getMessage());
+        problem.setProperty("code", exception.code());
+        return problem;
+    }
+
     @ExceptionHandler(Exception.class)
     ProblemDetail handleUnexpectedException(Exception exception) {
         LOG.error("Unhandled request failure", exception);

@@ -9,7 +9,9 @@
 | `GET /api/docs` | 重定向至 `/api/swagger-ui/index.html` |
 | `GET /actuator/health/readiness` | 内部健康检查，包含 PostgreSQL 连通性；Nginx 不对外代理 |
 
-其他路径默认拒绝。工单目前已有持久化模型和包内状态流转，但未接入业务授权和事务 Service；登录、工单、上传、地图和 AI API **尚未实现**，不要把内部方法或拟议用例当成现有接口。生成的 OpenAPI 是已实现接口结构的依据。下方拟议契约用于 B/C 开发前对齐，不表示接口已经开放；实现时须与生成文档核对，避免维护两套不一致的规格。
+其他路径默认拒绝。A 已实现登录/Session、账号与职责配置、区域/类别/地图标记、在办上限策略及受控文件上传下载；工单业务 API 与 AI API **尚未实现**，不要把内部方法或拟议用例当成现有接口。生成的 OpenAPI 是已实现接口结构的依据。下方拟议工单契约用于 B/C 开发前对齐，不表示接口已经开放；实现时须与生成文档核对，避免维护两套不一致的规格。
+
+A 已开放（均相对 `/api/v1`）：`GET /auth/csrf`、`POST /auth/login`、`POST /auth/logout`、`GET /auth/me`、`GET/PUT /system/repair-policy`、`GET/POST /accounts`、`PUT /accounts/{id}/enabled`、`PUT /accounts/{id}/duties`、`GET/POST /areas`、`PUT /areas/{id}`、`GET/POST /categories`、`PUT /categories/{id}`、`GET/POST /map`、`GET /markers`、`PUT /areas/{id}/marker`、`POST /files`、`GET /files/{id}`。写操作要求 Session 与 CSRF；账号配置、区域/类别/地图写入要求系统管理职责。
 
 状态响应示例：
 
@@ -60,7 +62,7 @@
 
 业务权限、状态、AI 和上传规则统一见 [SRS](docs/SRS.md)，下方只约定接口边界与字段。
 
-A/C 的身份、配对范围授权、在办上限、行锁协议及接入路径见 [A/C 协作契约](docs/ac-contract.md)。该契约已由用户确认并纳入 SRS 0.3，但接口与锁协议尚未实现或验收；具体业务规则仍以 SRS 为准。
+A/C 的身份、配对范围授权、在办上限、行锁协议及接入路径见 [A/C 协作契约](docs/ac-contract.md)。该契约已由用户确认并纳入 SRS 0.3；A 侧内部调用已实现，B/C 接入与并发验收尚未完成；具体业务规则仍以 SRS 为准。
 
 ## 拟议工单契约（SRS 0.3，尚未实现）
 
