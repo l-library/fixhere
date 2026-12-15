@@ -2,7 +2,7 @@
 !theme plain
 skinparam defaultFontName SansSerif
 skinparam shadowing false
-title FixHere — 报修与 AI 降级（目标交互，SRS 0.2）
+title FixHere — 报修与 AI 降级（目标交互，SRS 0.3）
 actor 报修人 as User
 participant React as UI
 participant "Spring MVC / 业务服务" as API
@@ -19,9 +19,15 @@ alt 用户直接提交或 AI 尚未返回
   User -> UI : 提交人工确认的表单
   UI -> API : 正式报修（不等待 AI）
   API -> API : 校验登录、标题等必填、有效引用、文本和附件限制
-  API -> DB : 事务：保留原始/正式描述，创建 UNCLAIMED + NORMAL 工单与事件
-  DB --> API : 工单标识
-  API --> UI : 创建成功
+  API -> DB : BEGIN；账号锁 → 区域/类别共享锁，重验有效引用
+  alt 区域或类别已停用
+    API -> DB : ROLLBACK
+    API --> UI : 400 VALIDATION_FAILED；保留输入
+  else 引用有效
+    API -> DB : 保留原始/正式描述，创建 UNCLAIMED + NORMAL 工单与事件；COMMIT
+    DB --> API : 工单标识
+    API --> UI : 创建成功
+  end
 end
 opt 存在 AI 请求
   alt 超时、限流、未配置或无效输出

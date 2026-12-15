@@ -17,7 +17,7 @@
 
 ## 产出与验证
 
-- [SRS 0.2](../SRS.md)：模型、状态、权限、限制和目标验收场景；[API](../../API.md#拟议工单契约srs-02尚未实现)：拟议接口、投影、分页筛选与排序契约。
+- [SRS 0.2](../SRS.md)：模型、状态、权限、限制和目标验收场景；[API](../../API.md#拟议工单契约srs-03尚未实现)：拟议接口、投影、分页筛选与排序契约。
 - [六张 PUML/SVG](../diagrams/)：同步字段、优先级、在办上限、非当前处理人评论及自验收限制；[README](../../README.md) 更新需求版本指向。
 - 实际检查：6 张 PUML 通过 `plantuml -checkonly -charset UTF-8 "docs/diagrams/*.puml"`，执行 `plantuml -tsvg -charset UTF-8 "docs/diagrams/*.puml"` 生成 SVG，6 份 SVG 均可解析；46 个本地 Markdown 链接/锚点有效；`git diff --check` 通过，变更仅涉及文档与图。领域图和状态图另渲染 PNG 检视。
 

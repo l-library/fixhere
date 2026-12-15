@@ -23,11 +23,12 @@ class SecurityConfig {
                                 "/api/docs", "/api/swagger-ui/**", "/actuator/health", "/actuator/health/**")
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/reports/csrf", "/api/v1/reports/options",
-                                "/api/v1/reports/mine", "/api/v1/reports/mine/*", "/api/v1/reports/following")
-                            .authenticated()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/reports", "/api/v1/reports/assistance",
-                                "/api/v1/reports/mine/*/comments").authenticated()
-                        .requestMatchers(HttpMethod.PUT, "/api/v1/reports/following/*").authenticated()
+                                "/api/v1/tickets/mine", "/api/v1/tickets/*", "/api/v1/tickets/*/comments",
+                                "/api/v1/ticket-summaries", "/api/v1/ticket-summaries/*").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/tickets", "/api/v1/reports/assistance",
+                                "/api/v1/tickets/*/comments").authenticated()
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/tickets/*/follow").authenticated()
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/tickets/*/follow").authenticated()
                         .anyRequest().denyAll())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
                 .requestCache(cache -> cache.disable())

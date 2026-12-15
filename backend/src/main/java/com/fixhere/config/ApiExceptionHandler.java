@@ -11,6 +11,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.ErrorResponseException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
@@ -30,7 +31,7 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
             problem.setProperty("errors", invalid.getFieldErrors().stream().map(field -> Map.of(
                     "field", field.getField(), "code", String.valueOf(field.getCode()),
                     "message", "Check the required value and its length.")).toList());
-        } else if (exception instanceof HttpMessageNotReadableException) {
+        } else if (exception instanceof HttpMessageNotReadableException || exception instanceof TypeMismatchException) {
             problem.setProperty("code", "VALIDATION_FAILED");
         } else if (problem.getProperties() == null || !problem.getProperties().containsKey("code")) {
             problem.setProperty("code", "HTTP_" + status.value());
@@ -40,7 +41,7 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     ProblemDetail handleUnexpectedException(Exception exception) {
-        LOG.error("Unhandled request failure", exception);
+        LOG.error("Unhandled request failure of type {}", exception.getClass().getName());
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR,
                 "An unexpected error occurred.");
         problem.setProperty("code", "INTERNAL_ERROR");

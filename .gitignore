@@ -1,5 +1,6 @@
 .env
 /.demo/
+/.demo-v3/
 /scripts/__pycache__/
 .env.*
 !.env.example

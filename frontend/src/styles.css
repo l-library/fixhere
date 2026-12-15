@@ -109,3 +109,7 @@ a { color: var(--brand); text-underline-offset: 4px; }
   .site-bar nav .anticon { font-size: 15px; }
   .page-heading > p { font-size: 13px; }
 }
+@media (max-width: 420px) {
+  .site-bar nav a .anticon { display: none; }
+  .site-bar nav a { font-size: 13px; }
+}

@@ -9,7 +9,7 @@
 | `GET /api/docs` | 重定向至 `/api/swagger-ui/index.html` |
 | `GET /actuator/health/readiness` | 内部健康检查，包含 PostgreSQL 连通性；Nginx 不对外代理 |
 
-当前分支已开放下方报修接口。正式登录、上传、地图和维修流程仍待接入，其他路径默认拒绝。已实现的接口结构以生成的 OpenAPI 为准。
+报修、查询、评论、关注和 AI 助手已实现。正式登录、地图、受控文件与维修流转 API 尚待接入。其他路径默认拒绝。生成的 OpenAPI 描述已实现的接口结构，列表查询参数见本文末尾。
 
 状态响应示例：
 
@@ -17,20 +17,23 @@
 {"name":"FixHere","apiVersion":"v1","stage":"SKELETON"}
 ```
 
-## 成员 B 评审接口
+## 报修工作台
 
-路径前缀为 `/api/v1/reports`。登录后从 `GET /csrf` 获取 `headerName` 与 `token`，在同一会话的每个 POST / PUT 中按返回的请求头名称发送令牌。账号标识只能来自服务端。目录未接入时业务请求返回 503 `DIRECTORY_UNAVAILABLE`。
+下表路径相对于 `/api/v1`。请求使用同源 Session。登录后先调用 `GET /reports/csrf` 获取 `headerName` 和 `token`，按返回的头名称在每个 POST、PUT、DELETE 中发送令牌。目录未接入时业务请求返回 503 `DIRECTORY_UNAVAILABLE`。
 
-| 请求 | 数据边界 |
+| 请求 | 结果与限制 |
 | --- | --- |
-| `GET /options` | 有效区域和类别的 ID 及名称。区域背景不返回前端。 |
-| `POST /api/v1/reports`（前缀本身） | 创建待领取工单，保留原始描述，同步写入提交事件。201 返回本人工单。 |
-| `GET /mine`、`GET /mine/{id}` | 本人分页列表、详情与沟通。访问他人工单和不存在的工单均返回 404。 |
-| `POST /mine/{id}/comments` | 只向自己的工单补充文字，201 返回评论。状态不变。 |
-| `PUT /following/{id}`、`GET /following` | 重复关注返回 204。分页摘要仅含工单 ID、区域名称、类别名称、状态及提交时间。 |
-| `POST /assistance` | 按需请求建议，不写入工单。失败时 `available=false`，单独查重失败时 `matchingAvailable=false`，有效草稿仍可采用。 |
+| `GET /reports/options` | 有效区域和类别的 ID 及名称，不返回区域背景。 |
+| `POST /reports/assistance` | 输入区域、原始描述和可选位置，返回建议，不写工单。 |
+| `POST /tickets` | 201 返回完整详情，同时记录 SUBMITTED 事件。标题、位置、原始和正式描述均必填。 |
+| `GET /tickets/mine`、`GET /tickets/{id}` | 分页列表仅限本人。详情也允许有资格的业务账号和有效历史处理人查看。无权查看时返回 404。 |
+| `GET /tickets/{id}/comments`、`POST /tickets/{id}/comments` | 独立分页读取，按创建时间和 ID 升序。报修人、当前处理人、配对合资格维修人员和区域管理员可写入。仅凭历史关系写入返回 403。 |
+| `PUT /tickets/{id}/follow`、`DELETE /tickets/{id}/follow` | 关注与取消关注均可重复执行，成功返回 204，不改变工单版本。 |
+| `GET /ticket-summaries`、`GET /ticket-summaries/{id}` | 有效账号可读脱敏摘要。列表加 `following=true` 只看本人关注，默认显示全部。 |
 
-当前联调暂按同一区域未关闭工单查重，先按地点、故障特征及时间排序，最多发送 20 份候选摘要。模型只能引用本次请求的候选及类别下标。查重结果可能遗漏或误报，不能拦截提交。候选摘要不含他人工单原文。当前输入和区域说明采用规则脱敏，仍请避免填写个人信息。
+列表、详情和摘要补充 `areaName` 和 `categoryName`。详情返回 `canComment`，评论返回 `mine`，摘要返回 `following`。摘要的 `safeSummary` 目前为 null。标题限 100 字，位置 300 字，原始描述、正式描述与评论各 5000 字。受控附件接入前请省略 `attachmentIds` 或传空数组。非空附件列表、写入服务端专属字段及无效引用返回 400 `VALIDATION_FAILED`。
+
+暂按同一区域未关闭工单查重，先按地点、故障特征及时间排序，最多发送 20 份候选摘要。模型只能引用本次请求的候选及类别下标。查重结果可能遗漏或误报，不能拦截提交。候选摘要不含他人工单原文。当前输入和区域说明采用规则脱敏，仍请避免填写个人信息。
 
 后端须显式配置服务地址、模型和密钥才会发出请求。服务从 `FIXHERE_AI_BASE_URL` 构造 Chat Completions 地址，可填写含版本的基地址或完整 `/chat/completions` 路径。远程地址要求 HTTPS，不能包含账号、查询参数或片段。校内演示使用 `https://agi.tongji.edu.cn/v1/chat/completions`。请求使用 Bearer 认证、非流式 JSON，仅读取 `choices[0].message.content` 作为业务输出。若网关拒绝请求、超过时限或结果校验失败，相应建议不可用，系统不会切换到其他供应商。
 
@@ -38,7 +41,7 @@
 
 先按 [README](README.md#成员-b-独立演示) 登录。在同一会话中调用 `GET /api/v1/reports/options`，从 `areas`、`categories` 选择 ID。以下 UUID 对应演示目录的图书馆和公共照明。写请求使用 `Content-Type: application/json` 并携带上面的 CSRF 请求头。
 
-**提交报修** 直接向 `POST /api/v1/reports` 发送下列内容，无需先调用 AI。
+**提交报修** 直接向 `POST /api/v1/tickets` 发送下列内容，无需先调用 AI。
 
 ```json
 {
@@ -46,11 +49,12 @@
   "categoryId": "73b82741-b33c-36ad-85a9-794c0ffc211c",
   "locationText": "二楼东区阅览室",
   "originalDescription": "昨天下午开始，二楼东区靠窗的第二盏灯一直闪烁，影响自习。",
+  "description": "二楼东区阅览室靠窗第二盏灯持续闪烁，影响自习。",
   "title": "二楼东区阅览室灯管闪烁"
 }
 ```
 
-成功后从 201 响应读取 `id` 和 `status`（初始为 `UNCLAIMED`）。调用 `GET /api/v1/reports/mine/{id}` 读取 `ticket` 和 `comments`。补充说明用 `POST /api/v1/reports/mine/{id}/comments`，请求体如 `{"text":"靠窗第二盏灯仍在闪烁。"}`。
+成功后从 201 响应读取 `id` 和 `status`（初始为 `UNCLAIMED`）。详情使用 `GET /api/v1/tickets/{id}`，评论使用 `GET /api/v1/tickets/{id}/comments?page=0&size=20`。补充说明用 `POST /api/v1/tickets/{id}/comments`，请求体如 `{"content":"靠窗第二盏灯仍在闪烁。"}`。
 
 **可选助手** 需要建议时，在提交前向 `POST /api/v1/reports/assistance` 发送下列内容。
 
@@ -64,23 +68,7 @@
 
 响应包含 `available`、可空的 `draft` 和 `locationHint`、`matches` 列表及 `matchingAvailable`。采用草稿时只更新标题、类别及地点，保留原始描述。查重不可用时不能将空列表解释为没有重复。点击关注后使用 `matches[].ticket.id`，不授予本人详情权限。
 
-### 与 SRS 0.2 目标接口的差异
-
-下表省略 `/api/v1`。左列可在本分支试用。中列是主分支拟议契约，合并前按 [#3](https://github.com/l-library/fixhere/issues/3) 与 A、C 对齐。
-
-| 本分支 | 目标 | 待对齐事项 |
-| --- | --- | --- |
-| `POST /reports` | `POST /tickets` | 标题改为必填，加入正式描述 `description`、附件，复用共享工单模型、优先级、版本和提交事件。 |
-| `GET /reports/mine` | `GET /tickets/mine` | 目前按创建时间倒序，仅支持 `page`、`size`。补齐列表投影、筛选及排序。 |
-| `GET /reports/mine/{id}` | `GET /tickets/{id}` 和 `GET /tickets/{id}/comments` | 目前只有本人详情，附完整评论。需按业务权限读取并将评论拆为独立分页。 |
-| `POST /reports/mine/{id}/comments` | `POST /tickets/{id}/comments` | 目前仅本人补充文字。字段 `text` 迁至 `content`，补充角色、状态校验与附件。 |
-| `PUT /reports/following/{id}` | `PUT` 和 `DELETE /tickets/{id}/follow` | 增加取消关注。 |
-| `GET /reports/following` | `GET /ticket-summaries` 和 `GET /ticket-summaries/{id}` | 当前只列已关注工单，需补充摘要检索、详情和关注筛选约定。 |
-| `GET /reports/options`、`GET /reports/csrf`、`POST /reports/assistance` | 待确认 | 与 A 对齐会话及目录来源，保留助手与提交分离的交互。 |
-
-本分支与 [#2](https://github.com/l-library/fixhere/pull/2) 都使用 Flyway V2 创建 `ticket`、`ticket_event`，请分库试用。合并前由 C 维护共用模型，B 接入该模型并协调评论与关注的迁移编号。只更改版本号仍会重复建表。
-
-## 后续接口统一遵循
+## 通用约定
 
 - 路径前缀 `/api/v1`，JSON 字段 `camelCase`，枚举值使用稳定英文标识。
 - 资源标识 UUID；时间使用 ISO 8601（推荐 `Z`），持久化使用 PostgreSQL `timestamptz`，按 UTC 处理。
@@ -107,7 +95,7 @@
 }
 ```
 
-当前还实现 `ACCESS_DENIED`、框架 HTTP 错误的 `HTTP_<status>`、兜底 `INTERNAL_ERROR`。报修接口已使用下表中的 400、401、403、404，以及目录未接入时的 503 `DIRECTORY_UNAVAILABLE`。其他业务码待实现。
+当前还实现 `ACCESS_DENIED`、框架 HTTP 错误的 `HTTP_<status>`、兜底 `INTERNAL_ERROR`。报修已使用下表中 400、401、403、404 对应的业务码，后续流转和上传错误码按表接入。
 
 | 状态 | 场景 | 拟议业务码 |
 | --- | --- | --- |
@@ -116,16 +104,20 @@
 | 403 | 职责或区域/类别范围不符 | `ACCESS_DENIED` |
 | 404 | 资源不存在；必要时隐藏无权得知的资源 | `RESOURCE_NOT_FOUND` |
 | 409 | 已被领取 | `TICKET_ALREADY_CLAIMED` |
-| 409 | 工单状态不允许当前操作 | `INVALID_TICKET_STATE` |
+| 409 | 工单状态不允许当前操作，或区域/类别停用使现有工单流程不可执行 | `INVALID_TICKET_STATE` |
 | 409 | 在办数量达到限制 | `ACTIVE_TICKET_LIMIT_REACHED` |
 | 409 | 操作基于旧工单版本 | `STALE_TICKET_VERSION` |
 | 413/415 | 文件大小/格式不符 | `UPLOAD_TOO_LARGE` / `UNSUPPORTED_FILE_TYPE` |
 
 业务权限、状态、AI 和上传规则统一见 [SRS](docs/SRS.md)，下方只约定接口边界与字段。
 
-## 拟议工单契约（SRS 0.2，尚未实现）
+A/C 的身份、配对范围授权、在办上限、行锁协议及接入路径见 [A/C 协作契约](docs/ac-contract.md)。该契约已由用户确认并纳入 SRS 0.3，但接口与锁协议尚未实现或验收；具体业务规则仍以 SRS 为准。
 
-以下路径均相对于 `/api/v1`。职责与限制以 [SRS](docs/SRS.md) 为准，不创建接口空壳；实现后的精确结构由 OpenAPI 生成。
+<a id="拟议工单契约srs-03尚未实现"></a>
+
+## 工单契约（SRS 0.3）
+
+以下路径均相对于 `/api/v1`。职责与限制以 [SRS](docs/SRS.md) 为准，B 的文字报修接口已实现，C 的流转接口为约定。已实现接口的字段见 OpenAPI。
 
 ### 请求与响应
 
@@ -144,7 +136,7 @@
 | --- | --- | --- | --- |
 | POST `/tickets` | B | 创建请求 | 201 TicketDetail |
 | GET `/tickets/mine` | B | 仅自己的报修；列表参数 | 200 分页 TicketListItem |
-| GET `/tickets/{id}` | B，C 协作 | 自己的工单或具有区域/类别等业务访问权限 | 200 TicketDetail |
+| GET `/tickets/{id}` | B，C 协作 | 自己的工单、账号仍有效的历史处理人，或具有区域/类别等业务访问权限 | 200 TicketDetail |
 | GET `/tickets/pool` | C | 合资格的 UNCLAIMED 工单；列表参数 | 200 分页 TicketListItem |
 | GET `/tickets/assigned` | C | 当前处理人为自己；列表参数 | 200 分页 TicketListItem |
 | GET `/tickets/managed` | C | 本人管理区域；列表参数 | 200 分页 TicketListItem |
@@ -162,6 +154,10 @@
 | GET `/ticket-summaries/{id}` | B | 脱敏详情 | 200 TicketSummary |
 
 `decision` 仅为 ACCEPT / REJECT。指派、转派和退回原因必填；管理员验收通过依据必填；优先级调整原因可空。所有写接口仍要求 Session 与 CSRF。关注不授予完整详情或验收权限；不提供通用修改状态或已提交报修字段的 PATCH 接口。
+
+原处理人账号仍有效时，在转派或撤销维修资格后保留该单历史访问权，覆盖完整详情、结果、事件、评论和受控附件；该路径不额外授予写权限，B/C 及文件模块须复用同一判断。账号封禁后本人及旧 Session 均被拒绝，但不要求原处理人/结果提交人仍有效才能由其他有权限人员转派或验收。
+
+创建、领取、指派/转派、提交维修结果和验收通过/退回均要求区域与类别有效。任一引用停用时，新报修返回 400 VALIDATION_FAILED，现有工单分配/流转返回 409 INVALID_TICKET_STATE，并安全说明停用原因；不改变已有状态、处理人、待验收指针或在办计数。停用不阻止有权限者查看历史，非流程操作仍按原规则执行。
 
 历史结果、事件和评论默认按 `createdAt`（事件为 `occurredAt`）升序、ID 升序分页，不套用工单优先级排序。
 

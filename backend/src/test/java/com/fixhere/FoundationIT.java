@@ -37,21 +37,23 @@ class FoundationIT {
     @Autowired MockMvc mvc;
 
     @Test
-    void migrationsCreateReportingTablesAndAreRecorded() {
-        assertThat(jdbc.queryForObject("select count(*) from public.flyway_schema_history where success = true", Integer.class))
-                .isEqualTo(2);
+    void migrationCreatesTheFoundationAndSharedTicketTables() {
+        assertThat(jdbc.queryForList("select version from public.flyway_schema_history where success = true", String.class))
+                .contains("1", "2", "3");
         assertThat(jdbc.queryForObject("select count(*) from information_schema.schemata where schema_name = 'fixhere'",
                 Integer.class)).isEqualTo(1);
         assertThat(jdbc.queryForList("select table_name from information_schema.tables where table_schema = 'fixhere'",
-                String.class)).contains("ticket", "ticket_event", "ticket_comment", "ticket_follow");
+                String.class)).contains("ticket", "repair_result", "ticket_event", "ticket_comment", "ticket_follow");
     }
 
     @Test
     void migrationHistoryStaysInPublicWhenTheUserNamedSchemaExists() {
         // PostgreSQL search_path starts with "$user". Creating schema fixhere must not move history on restart.
         assertThat(flyway.getConfiguration().getDefaultSchema()).isEqualTo("public");
+        int appliedMigrations = flyway.info().applied().length;
         assertThat(flyway.migrate().migrationsExecuted).isZero();
-        assertThat(jdbc.queryForObject("select count(*) from public.flyway_schema_history", Integer.class)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("select count(*) from public.flyway_schema_history where success = true",
+                Integer.class)).isEqualTo(appliedMigrations);
     }
 
     @Test
@@ -74,7 +76,7 @@ class FoundationIT {
     void openApiDescribesTheActualEndpoint() throws Exception {
         mvc.perform(get("/api/v1/openapi")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.info.title").value("FixHere API"))
-                .andExpect(jsonPath("$.paths['/api/v1/reports'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/tickets'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/system/status'].get").exists());
         mvc.perform(get("/api/docs")).andExpect(status().isFound())
                 .andExpect(redirectedUrl("/api/swagger-ui/index.html"));

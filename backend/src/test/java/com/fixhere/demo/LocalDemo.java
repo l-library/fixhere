@@ -2,11 +2,12 @@ package com.fixhere.demo;
 
 import com.fixhere.FixHereApplication;
 import com.fixhere.config.AiProperties;
-import com.fixhere.report.ReportDirectory;
-import com.fixhere.report.ReportDirectory.Area;
-import com.fixhere.report.ReportDirectory.Category;
-import com.fixhere.report.ReportDirectory.Reporter;
+import com.fixhere.tickets.ReportDirectory;
+import com.fixhere.tickets.ReportDirectory.Area;
+import com.fixhere.tickets.ReportDirectory.Category;
+import com.fixhere.tickets.ReportDirectory.Reporter;
 import java.nio.charset.StandardCharsets;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -16,6 +17,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
@@ -27,13 +29,13 @@ import org.springframework.security.web.header.writers.StaticHeadersWriter;
 public class LocalDemo {
     private static final String USER = "demo";
     private static final Pattern LOCAL_DB = Pattern.compile(
-            "jdbc:postgresql://127\\.0\\.0\\.1:([1-9][0-9]{0,4})/fixhere_b_demo");
+            "jdbc:postgresql://127\\.0\\.0\\.1:([1-9][0-9]{0,4})/fixhere_b_demo_v3");
 
     public static void main(String[] args) {
         String url = required("DB_URL");
         var match = LOCAL_DB.matcher(url);
         if (!match.matches() || Integer.parseInt(match.group(1)) > 65535) {
-            throw new IllegalArgumentException("DB_URL must point to fixhere_b_demo on 127.0.0.1");
+            throw new IllegalArgumentException("DB_URL must point to fixhere_b_demo_v3 on 127.0.0.1");
         }
         required("POSTGRES_USER");
         required("POSTGRES_PASSWORD");
@@ -42,7 +44,7 @@ public class LocalDemo {
         // Use fixed launch arguments so inherited settings cannot redirect the listener or migrations.
         new SpringApplication(FixHereApplication.class, LocalDemo.class).run(
                 "--server.address=127.0.0.1", "--server.port=" + port, "--management.server.port=" + port,
-                "--server.servlet.session.cookie.name=FIXHERE_B_DEMO",
+                "--server.servlet.session.cookie.name=FIXHERE_B_DEMO_V3",
                 "--server.tomcat.use-relative-redirects=true", "--spring.datasource.url=" + url,
                 "--spring.datasource.hikari.jdbc-url=" + url, "--spring.flyway.url=" + url,
                 "--spring.flyway.user=${POSTGRES_USER}", "--spring.flyway.password=${POSTGRES_PASSWORD}");
@@ -66,8 +68,9 @@ public class LocalDemo {
     @Order(1)
     SecurityFilterChain demoLogin(HttpSecurity http, AiProperties ai) throws Exception {
         return http.securityMatcher("/login", "/logout", "/default-ui.css")
-                .headers(headers -> headers.addHeaderWriter(
-                        new StaticHeadersWriter("X-FixHere-Demo", ai.configured() ? "ai-enabled" : "manual")))
+                .headers(headers -> headers
+                        .addHeaderWriter(new StaticHeadersWriter("X-FixHere-Demo-Version", "3"))
+                        .addHeaderWriter(new StaticHeadersWriter("X-FixHere-Demo", ai.configured() ? "ai-enabled" : "manual")))
                 .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
                 .formLogin(login -> login.defaultSuccessUrl("/reports", true))
                 .logout(logout -> logout.logoutSuccessUrl("/login?logout"))
@@ -83,8 +86,23 @@ public class LocalDemo {
         var categories = List.of("公共照明", "给排水", "门窗", "桌椅", "公共空调").stream()
                 .map(name -> new Category(id(name), name)).toList();
         var reporter = new Reporter(id(USER), areas, categories);
-        return session -> session != null && session.isAuthenticated() && USER.equals(session.getName())
-                ? Optional.of(reporter) : Optional.empty();
+        return new ReportDirectory() {
+            @Override
+            public Optional<Reporter> resolve(Authentication session) {
+                return session != null && session.isAuthenticated() && USER.equals(session.getName())
+                        ? Optional.of(reporter) : Optional.empty();
+            }
+
+            @Override
+            public void lockAccountsForUpdate(Collection<UUID> accountIds) {
+                // The single test account has immutable grants.
+            }
+
+            @Override
+            public void lockActiveReferences(UUID areaId, UUID categoryId) {
+                // The in-memory demo catalog is immutable, so references cannot be disabled concurrently.
+            }
+        };
     }
 
     // Keep the same demo account and location references across restarts.

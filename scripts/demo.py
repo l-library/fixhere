@@ -13,9 +13,9 @@ from urllib.request import build_opener, ProxyHandler
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
-STATE = ROOT / ".demo"
+STATE = ROOT / ".demo-v3"
 DATA = STATE / "postgres"
-DB = "fixhere_b_demo"
+DB = "fixhere_b_demo_v3"
 HOST = "127.0.0.1"
 PG_PORT, API_PORT, WEB_PORT = 55439, 18081, 15173
 # Pass only explicitly selected settings into the demo processes.
@@ -94,10 +94,10 @@ def launch(stack, cwd, cmd, env, check_url):
 
 
 def main():
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument("--campus", action="store_true", help="仅后端读取本地 .env 的校内 AI 配置")
     parser.add_argument("--offline", action="store_true", help="Maven 只使用缓存")
-    parser.add_argument("--stop", action="store_true", help="通知当前项目的演示进程正常退出")
+    parser.add_argument("--stop", action="store_true", help="仅通知本项目的 v3 演示进程正常退出")
     args = parser.parse_args()
     control = STATE / "control"
     if args.stop:
@@ -108,9 +108,9 @@ def main():
                     print("演示已停止，数据保留。")
                     return
                 time.sleep(.25)
-            raise SystemExit("已请求停止，请查看 .demo 中的日志确认退出状态。")
+            raise SystemExit("已请求停止，请查看 .demo-v3 中的日志确认退出状态。")
         else:
-            print("本项目没有正在运行的演示。")
+            print("没有正在运行的 v3 演示。旧版演示请在原启动终端按 Ctrl+C。")
         return
     ai = campus_settings(args.campus)
     for program in ("node", "java", "initdb", "pg_ctl", "psql", "createdb"):
@@ -121,7 +121,15 @@ def main():
     for port in (WEB_PORT, API_PORT, PG_PORT):
         with socket.socket() as sock:
             if sock.connect_ex((HOST, port)) == 0:
-                raise SystemExit(f"端口 {port} 已占用，未更改已有服务。")
+                raise SystemExit(f"端口 {port} 已占用，未更改已有服务。若旧版演示正在运行，"
+                                 "请在原启动终端按 Ctrl+C，等待退出后重试。新版 --stop 只停止 v3 演示。")
+
+    # Maven's incremental build can leave the replaced V2 migration and moved components behind.
+    classes = ROOT / "backend/target/classes"
+    if ((classes / "db/migration/V2__reporting.sql").exists()
+            or any((classes / "com/fixhere/report").rglob("*.class"))):
+        raise SystemExit("检测到旧版报修构建缓存。请在 backend 执行 ./mvnw clean 清理构建产物后重试，"
+                         "无需删除数据库或旧演示目录。")
 
     STATE.mkdir(mode=0o700, exist_ok=True)
     # The regular Maven test lifecycle resolves the entire test classpath, even offline.
@@ -145,7 +153,7 @@ def main():
             if control.read_text() == "stop":
                 return
             time.sleep(1)
-        raise SystemExit("演示进程异常结束，请检查 .demo 目录中的日志。")
+        raise SystemExit("演示进程异常结束，请检查 .demo-v3 目录中的日志。")
 
 
 if __name__ == "__main__":
