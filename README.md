@@ -2,7 +2,7 @@
 
 校园设施故障定位与协同维修系统 · [CST3492 Assignment B](docs/AY202627S1-CST3492-Assignment-B.md) · [GitHub 仓库](https://github.com/l-library/fixhere)
 
-**已集成 A 的账号/位置/文件能力、B 的报修工作台与 C 的维修闭环；尚非完整需求交付。** A 提供状态接口、Session 登录与 CSRF、账号与配对范围授权、区域/类别/地图标记、受控上传下载；B 提供报修工作台：登录后可在 `/reports` 新建报修，查看自己的工单、补充说明、浏览脱敏摘要、关注和取消关注，AI 建议可选。已具备安全与错误处理、OpenAPI、数据库迁移及回归测试；C 已提供维修闭环：维修池、指派/转派、结果提交（可附图片）、验收/退回、优先级、站内到期提醒与历史，入口 `/maintenance/pool`。目标需求见 [SRS 0.4](docs/SRS.md)，[原项目方案](docs/项目方案.md)保留为背景。
+**已集成 A 的账号/位置/文件能力、B 的报修工作台与 C 的维修闭环；尚非完整需求交付。** A 提供状态接口、Session 登录与 CSRF、账号与配对范围授权、区域/类别/地图标记、受控上传下载；B 提供报修工作台：登录后可在 `/reports` 新建报修，查看自己的工单、补充说明、浏览脱敏摘要、关注和取消关注，AI 建议可选。已具备安全与错误处理、OpenAPI、数据库迁移及回归测试；C 已提供维修闭环：维修池、指派/转派、结果提交（可附图片）、验收/退回、优先级、站内到期提醒与历史，入口 `/maintenance/pool`。目标需求见 [SRS 0.5](docs/SRS.md)，[原项目方案](docs/项目方案.md)保留为背景。
 
 [独立演示](#成员-b-独立演示) · [接口示例](API.md#报修工作台) · [Issue #3](https://github.com/l-library/fixhere/issues/3) · [PR #4](https://github.com/l-library/fixhere/pull/4)
 
