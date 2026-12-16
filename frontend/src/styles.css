@@ -141,5 +141,6 @@ a { color: var(--brand); text-underline-offset: 4px; }
 .form-alert { margin-top: 16px; }
 .form-submit { margin-top: 20px; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 20px; }
-.inline-form { margin: 16px 0; }
+.inline-form { margin: 16px 0; max-width: 100%; }
+.inline-form .ant-space-item, .inline-form select { max-width: 100%; }
 @media (max-width: 680px) { .page { padding: 22px 18px; } }

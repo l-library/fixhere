@@ -3,6 +3,7 @@ package com.fixhere.locations;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -50,7 +51,10 @@ public class LocationController {
     }
 
     @GetMapping("/map")
-    public LocationService.MapView map() { return service.currentMap(); }
+    public ResponseEntity<LocationService.MapView> map() {
+        var current = service.currentMap();
+        return current == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(current);
+    }
 
     @PostMapping("/map")
     public LocationService.MapView uploadMap(@RequestBody MapUploadRequest request) {

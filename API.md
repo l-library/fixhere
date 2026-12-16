@@ -13,6 +13,8 @@
 
 A 已开放（均相对 `/api/v1`）：`GET /auth/csrf`、`POST /auth/login`、`POST /auth/logout`、`GET /auth/me`、`GET/PUT /system/repair-policy`、`GET/POST /accounts`、`PUT /accounts/{id}/enabled`、`PUT /accounts/{id}/duties`、`GET/POST /areas`、`PUT /areas/{id}`、`GET/POST /categories`、`PUT /categories/{id}`、`GET/POST /map`、`GET /markers`、`PUT /areas/{id}/marker`、`POST /files`、`GET /files/{id}`。写操作要求 Session 与 CSRF；账号配置、区域/类别/地图写入要求系统管理职责。登录会轮换 Session ID 并清除旧 CSRF，退出会使 Session 失效；登录/退出后重新获取 CSRF。停用账号的旧 Session 也会被拒绝。图片上传按实际内容识别 JPEG/PNG/WebP，先检查像素上限再解码；损坏内容返回 400 `VALIDATION_FAILED`。
 
+`GET /map`：已配置地图时返回 200 和地图版本信息；未配置时返回 204（无响应体），前端按无地图展示，不阻断区域/类别维护。
+
 状态响应示例：
 
 ```json
