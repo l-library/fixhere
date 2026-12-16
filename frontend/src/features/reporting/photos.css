@@ -1,0 +1,48 @@
+.report-photos { margin: 0; padding: 0; border: 0; min-width: 0; }
+.record-reply .report-photos { margin-bottom: 14px; }
+.report-photos input[hidden] { display: none; }
+.report-photos > div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+.report-photos small { flex: 1 1 240px; font-size: 13px; color: var(--muted); line-height: 1.6; }
+.report-photos ul, .report-photo-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.report-photos ul { margin-top: 14px; }
+.report-photos li { position: relative; }
+.report-photos img { display: block; object-fit: cover; border-radius: 10px; background: #f0f4fb; }
+.report-photos li button {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: #28344b;
+  color: white;
+  cursor: pointer;
+}
+.report-photos li button:hover { background: #b0303f; }
+.report-photos [role=alert] { margin: 10px 0 0; }
+.report-photo-links li { display: flex; align-items: center; background: #eff4ff; border-radius: 8px; }
+.report-photo-links button, .report-photo-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--brand);
+  background: none;
+  border: none;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.report-photo-links button:hover, .report-photo-links a:hover { background: #dee8ff; }
+.report-photo-full { width: 100%; max-height: 72vh; object-fit: contain; }

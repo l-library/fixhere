@@ -205,7 +205,7 @@ class ReportFlowIT {
     @Test
     void submissionRejectsForgedOwnershipAndWorkflowFields() throws Exception {
         var injected = Map.of("reporterId", account("bob"), "priority", "HIGH", "status", "CLOSED",
-                "assigneeId", account("tech"), "version", 7, "attachmentIds", List.of(UUID.randomUUID()));
+                "assigneeId", account("tech"), "version", 7, "attachmentIds", java.util.Collections.nCopies(6, UUID.randomUUID()));
         for (var field : injected.entrySet()) {
             var request = form(HALL);
             request.put(field.getKey(), field.getValue());
@@ -241,7 +241,8 @@ class ReportFlowIT {
     private static void assertSummary(JsonNode summary) {
         assertThat(summary.propertyNames()).containsExactlyInAnyOrder("id", "areaId", "categoryId", "status",
                 "priority", "createdAt", "updatedAt", "safeSummary", "areaName", "categoryName", "following");
-        assertThat(summary.toString()).doesNotContain("私人标题", "alice", "小李", "工号1234", "误填", "修好了");
+        assertThat(summary.get("safeSummary").stringValue()).isEqualTo("照明闪烁");
+        assertThat(summary.toString()).doesNotContain("私人标题", "alice", "小李", "305 门口", "工号1234", "误填", "修好了");
     }
 
     @Test
@@ -343,6 +344,19 @@ class ReportFlowIT {
             assertThat(candidate.description()).contains("灯").doesNotContain("水管", "alice", "@");
             assertThat(candidate.locationText()).contains("305").doesNotContain("小李", "1234");
         });
+    }
+
+    @Test
+    void omitsTicketsClosedDuringInferenceWithoutDiscardingOtherMatches() throws Exception {
+        var closed = submit(HALL);
+        var stillOpen = submit(HALL);
+        when(assistant.suggest(any())).thenAnswer(call -> {
+            jdbc.update("update fixhere.ticket set status='CLOSED', assignee_id=? where id=?", account("tech"), closed);
+            return new ReportAssistant.Suggestion(true, null, null, List.of(
+                    new ReportAssistant.Match(closed, "已经关闭"), new ReportAssistant.Match(stillOpen, "仍待处理")), true);
+        });
+        assist().andExpect(status().isOk()).andExpect(jsonPath("$.matches.length()").value(1))
+                .andExpect(jsonPath("$.matches[0].ticket.id").value(stillOpen.toString()));
     }
 
     @Test

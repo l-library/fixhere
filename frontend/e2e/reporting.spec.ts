@@ -19,7 +19,7 @@ test('a reporter reviews AI suggestions, submits and tracks a repair request', a
   const similar = {
     id: 'similar', areaId: 'library', areaName: '图书馆', categoryId: '0', categoryName: '公共照明', priority: 'NORMAL',
     status: 'IN_PROGRESS', createdAt: '2026-12-14T01:15:00Z', updatedAt: '2026-12-14T01:30:00Z',
-    safeSummary: null, following: false,
+    safeSummary: '照明闪烁', following: false,
   };
   const items = [
     { id: 'tap', areaId: 'canteen', areaName: '食堂', categoryId: '1', categoryName: '给排水', title: '一楼洗手池水龙头漏水',
@@ -36,6 +36,10 @@ test('a reporter reviews AI suggestions, submits and tracks a repair request', a
     const request = route.request();
     const path = new URL(request.url()).pathname.slice('/api/v1'.length);
     switch (request.method() + path) {
+      case 'GET/reminders': return route.fulfill({ json: { items: [], page: 0, size: 1, totalPages: 0, totalElements: 0 } });
+      case 'GET/auth/me': return route.fulfill({ json: {
+        id: 'user', username: 'demo', displayName: '演示账号', roles: [], repairScopes: [], managedAreaIds: [],
+      } });
       case 'GET/reports/options': return route.fulfill({ json: { areas, categories } });
       case 'GET/reports/csrf': return route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', token: 'fixture' } });
       case 'POST/reports/assistance': return route.fulfill({ json: {
@@ -66,6 +70,7 @@ test('a reporter reviews AI suggestions, submits and tracks a repair request', a
 
   await page.getByRole('button', { name: '生成草稿并查重' }).click();
   await expect(page.getByRole('heading', { name: '可能是同一处故障' })).toBeVisible();
+  await expect(page.getByText('照明闪烁', { exact: true })).toBeVisible();
   await expect(page.getByText('处理中', { exact: true })).toBeVisible();
   await expect(page.getByLabel('工单标题')).toHaveValue('');
   await capture('ai');
@@ -80,4 +85,88 @@ test('a reporter reviews AI suggestions, submits and tracks a repair request', a
   await expect(page.getByRole('link', { name: new RegExp(draft.title) })).toContainText('待领取');
   await expect(page.getByRole('listitem')).toHaveCount(items.length);
   await capture('mine');
+});
+
+test('a reporter previews, retries and downloads ticket and comment photos on mobile', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const photo = {
+    name: 'light.png', mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'),
+  };
+  const ticket = {
+    id: 'new', areaId: 'lib', areaName: '图书馆', categoryId: 'lamp', categoryName: '照明',
+    title: '台灯故障', locationText: '二楼', originalDescription: '台灯不亮', description: '台灯不亮',
+    status: 'UNCLAIMED', priority: 'NORMAL', createdAt: '2026-12-14T06:20:00Z', updatedAt: '2026-12-14T06:20:00Z',
+    attachmentIds: ['report'], canComment: true,
+  };
+  const reply = { id: 'reply', ticketId: ticket.id, mine: true, createdAt: ticket.createdAt, content: '在窗边', attachmentIds: ['comment'] };
+  let uploads = 0;
+  let posted = false;
+  await page.route(/\/api\/v1\//, route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname.slice('/api/v1'.length);
+    switch (request.method() + path) {
+      case 'GET/reminders': return route.fulfill({ json: { items: [], page: 0, size: 1, totalPages: 0, totalElements: 0 } });
+      case 'GET/auth/me': return route.fulfill({ json: {
+        id: 'user', username: 'demo', displayName: '演示账号', roles: [], repairScopes: [], managedAreaIds: [],
+      } });
+      case 'GET/reports/options': return route.fulfill({ json: {
+        areas: [{ id: 'lib', name: '图书馆' }], categories: [{ id: 'lamp', name: '照明' }],
+      } });
+      case 'GET/auth/csrf':
+      case 'GET/reports/csrf': return route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', token: 'fixture' } });
+      case 'POST/files':
+        expect(request.headers()['x-csrf-token']).toBe('fixture');
+        expect(request.headers()['content-type']).toContain('multipart/form-data');
+        expect(request.postDataBuffer()?.includes('name="files"; filename="light.png"')).toBe(true);
+        if (++uploads === 1) return route.fulfill({ status: 400, json: { code: 'VALIDATION_FAILED' } });
+        return route.fulfill({ status: 201, json: [{ id: uploads === 2 ? 'report' : 'comment' }] });
+      case 'POST/tickets':
+        expect(request.postDataJSON().attachmentIds).toEqual(ticket.attachmentIds);
+        return route.fulfill({ status: 201, json: ticket });
+      case 'GET/tickets/new': return route.fulfill({ json: ticket });
+      case 'POST/tickets/new/comments':
+        expect(request.postDataJSON()).toEqual({ content: reply.content, attachmentIds: reply.attachmentIds });
+        posted = true;
+        return route.fulfill({ status: 201, json: reply });
+      case 'GET/tickets/new/comments': return route.fulfill({ json: {
+        items: posted ? [reply] : [], page: 0, size: 20, totalElements: posted ? 1 : 0, totalPages: posted ? 1 : 0,
+      } });
+      case 'GET/tickets/new/attachments/report':
+      case 'GET/tickets/new/attachments/comment':
+        return route.fulfill({ body: photo.buffer, contentType: photo.mimeType, headers: { 'Content-Disposition': 'attachment; filename="light.png"' } });
+      default: return route.abort();
+    }
+  });
+
+  await page.goto('/reports');
+  await page.getByRole('combobox', { name: '所在区域' }).selectOption('lib');
+  await page.getByLabel('具体位置').fill(ticket.locationText);
+  await page.getByRole('radio', { name: '照明' }).check();
+  await page.getByLabel('故障描述').fill(ticket.originalDescription);
+  await page.getByLabel('工单标题').fill(ticket.title);
+  const choose = page.getByLabel('选择现场图片');
+  await choose.setInputFiles(photo);
+  await page.getByAltText(photo.name).evaluate(image => (image as HTMLImageElement).decode());
+  expect(uploads).toBe(0);
+  const submit = page.getByRole('button', { name: '提交报修' });
+  await submit.click();
+  await expect(page.getByRole('alert')).toContainText('图片上传失败');
+  await expect(page.getByLabel('故障描述')).toHaveValue(ticket.originalDescription);
+  await submit.click();
+  await page.getByLabel('补充说明').fill(reply.content);
+  await choose.setInputFiles(photo);
+  await page.getByRole('button', { name: '发送补充' }).click();
+  await expect(page.getByText(reply.content)).toBeVisible();
+  await expect(page.getByAltText(photo.name)).toHaveCount(0);
+  for (const [label, id] of [['报修图片附件', 'report'], ['补充图片附件', 'comment']]) {
+    const link = page.getByRole('list', { name: label }).getByRole('link');
+    await expect(link).toHaveAttribute('href', `/api/v1/tickets/new/attachments/${id}`);
+    const download = page.waitForEvent('download');
+    await link.click();
+    expect((await download).suggestedFilename()).toBe(photo.name);
+  }
+  await page.screenshot({ path: testInfo.outputPath('reporting-photos-mobile.png'), fullPage: true, animations: 'disabled' });
+  expect(uploads).toBe(3);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

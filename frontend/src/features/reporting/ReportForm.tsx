@@ -6,10 +6,11 @@ import sparkles from './assets/icons/sparkles.svg';
 import { Button } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import { reports } from './api';
+import { PhotoPicker, useReportPhotos } from './ReportPhotos';
 import { CategoryIcon, errorMessage, FollowButton, Status, SubmittedAt } from './shared';
 import type { Options, ReportInput, Suggestion } from './types';
 
-const emptyForm: Omit<ReportInput, 'description'> = { areaId: '', categoryId: '', originalDescription: '', locationText: '', title: '' };
+const emptyForm: Omit<ReportInput, 'description' | 'attachmentIds'> = { areaId: '', categoryId: '', originalDescription: '', locationText: '', title: '' };
 
 function Match({ match }: { match: Suggestion['matches'][number] }) {
   const { ticket, reason } = match;
@@ -20,6 +21,7 @@ function Match({ match }: { match: Suggestion['matches'][number] }) {
         <Status value={ticket.status} />
       </div>
       <SubmittedAt value={ticket.createdAt} />
+      {ticket.safeSummary?.trim() && <p>{ticket.safeSummary}</p>}
       <p>{reason}</p>
       <FollowButton ticket={ticket} match />
     </div>
@@ -32,6 +34,7 @@ export default function ReportForm({ options }: { options: Options }) {
   const [editedDescription, setEditedDescription] = useState<string | null>(null);
   const description = editedDescription ?? form.originalDescription;
   const [submitting, setSubmitting] = useState(false);
+  const photos = useReportPhotos();
   const [error, setError] = useState('');
   const [advice, setAdvice] = useState<Suggestion | 'pending' | 'offline' | 'applied'>();
   const areaField = useRef<HTMLSelectElement>(null);
@@ -83,7 +86,13 @@ export default function ReportForm({ options }: { options: Options }) {
     setSubmitting(true);
     setError('');
     try {
-      const ticket = await reports.create({ ...form, description });
+      const attachmentIds = await photos.upload();
+      if (!submittedForm.isConnected) return;
+      if (!attachmentIds) {
+        setSubmitting(false);
+        return;
+      }
+      const ticket = await reports.create({ ...form, description, ...(attachmentIds.length ? { attachmentIds } : {}) });
       // A newer page or form owns navigation once this one has been unmounted.
       if (!submittedForm.isConnected) return;
       navigate(`/reports/mine/${ticket.id}`, { state: { submitted: true } });
@@ -204,6 +213,8 @@ export default function ReportForm({ options }: { options: Options }) {
           <input required maxLength={100} disabled={submitting} value={form.title} placeholder="用一句话概括故障，或使用 AI 生成"
             onChange={e => edit({ title: e.target.value })} />
         </label>
+
+        <PhotoPicker selection={photos} disabled={submitting} />
 
         <div className="form-end">
           {error && <p className="form-error" role="alert">{error}</p>}

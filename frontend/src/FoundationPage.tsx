@@ -42,7 +42,7 @@ export function FoundationPage() {
         <p className="emergency"><SafetyOutlined aria-hidden="true" />仅受理校园公共区域的非紧急故障。遇到危险，请立即联系学校应急渠道。</p>
         <section className="system-check" aria-label="工程状态">
           <div>
-            <span>工程骨架 · 0.1</span>
+            <span>服务状态</span>
             <div role="status">
               {status ? <><CheckCircleFilled className="connected" aria-hidden="true" />前后端连接正常</>
                 : error ? <><ExclamationCircleFilled className="disconnected" aria-hidden="true" />暂时无法连接后端</>
@@ -53,7 +53,7 @@ export function FoundationPage() {
             <a href="/api/docs" target="_blank" rel="noreferrer">API 文档</a>
           </div>
           {error && <p>{error}</p>}
-          <p>当前版本等待校园账号和区域配置接入，尚未开放实际报修。</p>
+          <p>使用管理员分配的校内账号登录后，即可提交报修、补充说明和跟踪工单进度。</p>
         </section>
       </main>
     </>

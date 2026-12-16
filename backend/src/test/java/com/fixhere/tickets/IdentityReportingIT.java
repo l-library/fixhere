@@ -5,6 +5,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -142,6 +143,92 @@ class IdentityReportingIT {
         // System administration does not grant ticket-reading rights.
         mvc.perform(get("/api/v1/tickets/" + id).session(admin)).andExpect(status().isNotFound());
         mvc.perform(get("/api/v1/areas").with(user("untrusted-principal"))).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void ticketAndCommentPhotosAreAtomicAndNeverAppearInPublicSummaries() throws Exception {
+        String tickets = "/api/v1/tickets";
+        UUID own = upload(reporter);
+        UUID foreign = upload(admin);
+        var request = new HashMap<>(form(area, category));
+        request.put("attachmentIds", List.of(own, foreign));
+        mutate(post(tickets), reporter, request).andExpect(status().isForbidden());
+        assertThat(jdbc.queryForObject("select count(*) from fixhere.ticket where reporter_id=?",
+                Integer.class, reporterId)).isZero();
+        assertThat(jdbc.queryForObject("select bound from fixhere.stored_file where id=?", Boolean.class, own)).isFalse();
+        request.put("attachmentIds", List.of(own, own));
+        mutate(post(tickets), reporter, request).andExpect(status().isBadRequest());
+
+        request.put("attachmentIds", List.of(own));
+        var ticket = body(mutate(post(tickets), reporter, request).andExpect(status().isCreated()));
+        String id = ticket.get("id").stringValue();
+        String path = tickets + "/" + id;
+        String comments = path + "/comments";
+        UUID second = upload(reporter);
+        mutate(post(comments), reporter, Map.of("content", "未成功", "attachmentIds", List.of(second, foreign)))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(comments).session(reporter)).andExpect(jsonPath("$.items").isEmpty());
+        assertThat(jdbc.queryForObject("select bound from fixhere.stored_file where id=?", Boolean.class, second)).isFalse();
+        assertThat(ticket.at("/attachmentIds/0").stringValue()).isEqualTo(own.toString());
+        mvc.perform(get(path).session(reporter)).andExpect(jsonPath("$.attachmentIds[0]").value(own.toString()));
+        mutate(post(comments), reporter, Map.of("content", "重复绑定", "attachmentIds", List.of(own)))
+                .andExpect(status().isBadRequest());
+        mutate(post(comments), reporter, Map.of("content", "第二张", "attachmentIds", List.of(second)))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.attachmentIds[0]").value(second.toString()));
+        mvc.perform(get(comments).session(reporter)).andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].attachmentIds[0]").value(second.toString()));
+        mutate(put(path + "/follow"), admin, null).andExpect(status().isNoContent());
+        var summary = body(mvc.perform(get("/api/v1/ticket-summaries/" + id).session(admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.attachmentIds").doesNotExist()));
+        assertThat(summary.toString()).doesNotContain(own.toString(), second.toString(), "第二张");
+        mvc.perform(get(comments).session(admin)).andExpect(status().isNotFound());
+        String other = body(mutate(post(tickets), reporter, form(area, category))
+                .andExpect(status().isCreated())).get("id").stringValue();
+        for (UUID photo : List.of(own, second)) {
+            String url = path + "/attachments/" + photo;
+            mvc.perform(get(url).session(reporter)).andExpect(status().isOk())
+                    .andExpect(content().contentType("image/png"))
+                    .andExpect(header().exists("Content-Disposition"));
+            mvc.perform(get(url).session(admin)).andExpect(status().isNotFound());
+            mvc.perform(get(tickets + "/" + other + "/attachments/" + photo).session(reporter))
+                    .andExpect(status().isNotFound());
+        }
+        mvc.perform(get(path + "/attachments/" + foreign).session(reporter)).andExpect(status().isNotFound());
+        mutate(put("/api/v1/accounts/" + reporterId + "/enabled"), admin, Map.of("enabled", false))
+                .andExpect(status().isOk());
+        mvc.perform(get(path + "/attachments/" + own).session(reporter)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void historicalTechnicianCanDownloadAfterReassignmentButCannotWriteOrUseADisabledSession() throws Exception {
+        String techName = "tech_" + UUID.randomUUID(), managerName = "manager_" + UUID.randomUUID();
+        UUID first = account(techName, Role.TECHNICIAN);
+        UUID next = account("next_" + UUID.randomUUID(), Role.TECHNICIAN);
+        UUID manager = account(managerName, Role.AREA_ADMIN);
+        jdbc.update("insert into fixhere.managed_area values (?,?)", manager, area);
+        jdbc.update("insert into fixhere.repair_scope values (?,?,?),(?,?,?)",
+                first, area, category, next, area, category);
+        var techSession = login(techName);
+        var managerSession = login(managerName);
+        UUID photo = upload(reporter);
+        var request = new HashMap<>(form(area, category));
+        request.put("attachmentIds", List.of(photo));
+        String path = "/api/v1/tickets/" + body(mutate(post("/api/v1/tickets"), reporter, request)
+                .andExpect(status().isCreated())).get("id").stringValue();
+        String image = path + "/attachments/" + photo;
+        mvc.perform(get(image).session(managerSession)).andExpect(status().isOk());
+        mvc.perform(get(image).session(techSession)).andExpect(status().isOk());
+        mutate(post(path + "/claim"), techSession, Map.of("expectedVersion", 0)).andExpect(status().isOk());
+        mvc.perform(get(image).session(techSession)).andExpect(status().isOk());
+        mutate(post(path + "/assignments"), managerSession, Map.of("assigneeId", next, "reason", "交接",
+                "expectedVersion", 1)).andExpect(status().isOk());
+        mutate(put("/api/v1/accounts/" + first + "/duties"), admin,
+                Map.of("roles", List.of(), "scopes", List.of(), "managedAreas", List.of())).andExpect(status().isOk());
+        mvc.perform(get(image).session(techSession)).andExpect(status().isOk());
+        mutate(post(path + "/comments"), techSession, Map.of("content", "越权")).andExpect(status().isForbidden());
+        mutate(put("/api/v1/accounts/" + first + "/enabled"), admin, Map.of("enabled", false))
+                .andExpect(status().isOk());
+        mvc.perform(get(image).session(techSession)).andExpect(status().isUnauthorized());
     }
 
     @Test

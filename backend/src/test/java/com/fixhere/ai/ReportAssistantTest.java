@@ -98,6 +98,23 @@ class ReportAssistantTest {
     }
 
     @Test
+    void matchOnlySendsOneSanitizedRequestAndKeepsUnavailableDistinctFromNoHits() {
+        var assistant = assistant("test-key", Duration.ofSeconds(2));
+        matches = "{\"matches\":[]}";
+        var result = assistant.matchOnly("联系人张三，水管漏水", "511教室", CANDIDATE);
+        assertThat(result.available()).isTrue();
+        assertThat(result.matches()).isEmpty();
+        assertThat(requests).singleElement().satisfies(body -> assertThat(body)
+                .contains("candidates", "水管漏水", "511教室").doesNotContain("张三", "categories", "test-key"));
+
+        matches = "{\"matches\":[{\"candidate\":1,\"reason\":\"SAME_FIXTURE\"}]}";
+        var invalid = assistant.matchOnly("水管漏水", "511教室", CANDIDATE);
+        assertThat(invalid.available()).isFalse();
+        assertThat(invalid.failureCode()).isEqualTo("INVALID_RESPONSE");
+        assertThat(requests).hasSize(2);
+    }
+
+    @Test
     void mapsOnlyServerSelectedIdsAndSeparatesDraftFromDuplicateEvidence() {
         var sensitive = new Candidate(UUID.randomUUID(), "学号12345678", "北门");
         var result = suggest("只有四层，电话0755-12345678", sensitive, CANDIDATE);

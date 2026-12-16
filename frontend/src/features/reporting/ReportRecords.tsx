@@ -6,6 +6,7 @@ import { reports } from './api';
 import { CategoryIcon, FollowButton, Load, PriorityLabel, Status, SubmittedAt } from './shared';
 import { TicketFilters } from './TicketFilters';
 import { Conversation } from './Conversation';
+import { ReportPhotoLinks } from './ReportPhotos';
 import type { Page, TicketListItem, TicketSummary } from './types';
 import './records.css';
 
@@ -80,7 +81,7 @@ export function ReportList({ view }: { view: keyof typeof views }) {
                       ) : !mine && 'following' in item && (
                         <div className="summary-row">
                           <Link className="record-row" state={{ following }} to={`/reports/summaries/${item.id}?${query(page)}`}>
-                            <RecordRow item={item} label={item.safeSummary} />
+                            <RecordRow item={item} label={item.safeSummary?.trim()} />
                           </Link>
                           <FollowButton ticket={item} onUnfollow={() => {
                             if (!following) return;
@@ -126,7 +127,7 @@ export function SummaryDetail() {
               <Status value={item.status} />
             </div>
             <dl>
-              {item.safeSummary && <><dt>故障摘要</dt><dd>{item.safeSummary}</dd></>}
+              {item.safeSummary?.trim() && <><dt>故障摘要</dt><dd>{item.safeSummary}</dd></>}
               <dt>处理顺序</dt><dd><PriorityLabel value={item.priority} /></dd>
               <dt>提交时间</dt><dd><SubmittedAt value={item.createdAt} /></dd>
               <dt>最近更新</dt><dd><SubmittedAt value={item.updatedAt} /></dd>
@@ -166,8 +167,17 @@ export function MyReport() {
                 <dt>最近更新</dt><dd><SubmittedAt value={ticket.updatedAt} /></dd>
                 <dt>故障地点</dt><dd>{ticket.areaName} · {ticket.locationText}</dd>
                 <dt>故障描述</dt><dd>{ticket.description}</dd>
+                {ticket.attachmentIds.length > 0 && <>
+                  <dt>现场图片</dt>
+                  <dd><ReportPhotoLinks ticketId={ticket.id} fileIds={ticket.attachmentIds} label="报修图片附件" /></dd>
+                </>}
                 {ticket.description !== ticket.originalDescription && <><dt>原始描述</dt><dd>{ticket.originalDescription}</dd></>}
-                {ticket.pendingRepairResult && <><dt>维修结果</dt><dd>{ticket.pendingRepairResult.description}</dd></>}
+                {ticket.pendingRepairResult && <>
+                  <dt>维修结果</dt>
+                  <dd>{ticket.pendingRepairResult.description}
+                    <ReportPhotoLinks ticketId={ticket.id} fileIds={ticket.pendingRepairResult.attachmentIds} label="维修结果图片附件" />
+                  </dd>
+                </>}
               </dl>
             </article>
             <Conversation ticket={ticket} />

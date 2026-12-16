@@ -49,12 +49,13 @@ class TicketLists {
     }
 
     ReportPage<Summary> summaries(Reporter viewer, MultiValueMap<String, String> query) {
-        return page(viewer, query, "summaries", COLUMNS + ", f.ticket_id is not null as following", (rs, row) -> {
+        return page(viewer, query, "summaries", COLUMNS + ", t.description, f.ticket_id is not null as following", (rs, row) -> {
             UUID area = rs.getObject("area_id", UUID.class), category = rs.getObject("category_id", UUID.class);
             return new Summary(rs.getObject("id", UUID.class), area, category,
                     TicketStatus.valueOf(rs.getString("status")), TicketPriority.valueOf(rs.getString("priority")),
                     rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("updated_at").toInstant(),
-                    null, viewer.areaName(area), viewer.categoryName(category), rs.getBoolean("following"));
+                    SafeTicketSummary.from(rs.getString("description")), viewer.areaName(area),
+                    viewer.categoryName(category), rs.getBoolean("following"));
         });
     }
 

@@ -20,8 +20,7 @@ final class ReportDtos {
     record Options(List<Choice> areas, List<Choice> categories) {}
     record Csrf(String headerName, String token) {}
 
-    // Reject unexpected fields (including actor, priority and workflow state). Until the
-    // controlled file service exists, reject nonempty attachments instead of losing them.
+    // Reject unexpected fields (including actor, priority and workflow state).
     interface WriteRequest {
         @JsonAnySetter
         default void rejectField(String key, Object value) {
@@ -31,11 +30,11 @@ final class ReportDtos {
 
     record Submission(@NotNull UUID areaId, @NotNull UUID categoryId, @NotBlank @Pattern(regexp = TEXT) @Size(max = 100) String title,
                       @NotBlank @Pattern(regexp = TEXT) @Size(max = 5000) String originalDescription, @NotBlank @Pattern(regexp = TEXT) @Size(max = 5000) String description,
-                      @NotBlank @Pattern(regexp = TEXT) @Size(max = 300) String locationText, @Size(max = 0) List<UUID> attachmentIds)
+                      @NotBlank @Pattern(regexp = TEXT) @Size(max = 300) String locationText, @Size(max = 5) List<@NotNull UUID> attachmentIds)
             implements WriteRequest {}
     record AssistanceRequest(@NotNull UUID areaId, @NotBlank @Pattern(regexp = TEXT) @Size(max = 5000) String originalDescription,
                              @Pattern(regexp = TEXT) @Size(max = 300) String locationText) implements WriteRequest {}
-    record NewComment(@NotBlank @Pattern(regexp = TEXT) @Size(max = 5000) String content, @Size(max = 0) List<UUID> attachmentIds)
+    record NewComment(@NotBlank @Pattern(regexp = TEXT) @Size(max = 5000) String content, @Size(max = 5) List<@NotNull UUID> attachmentIds)
             implements WriteRequest {}
 
     record TicketListItem(UUID id, String title, UUID areaId, UUID categoryId, TicketStatus status,

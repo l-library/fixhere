@@ -5,6 +5,7 @@ import { useAuth } from '../identity/AuthContext';
 import type { Me } from '../identity/api';
 import { reports, request } from '../reporting/api';
 import { Conversation } from '../reporting/Conversation';
+import { ReportPhotoLinks } from '../reporting/ReportPhotos';
 import { ReportHeader } from '../reporting/ReportHeader';
 import { TicketFilters } from '../reporting/TicketFilters';
 import { Load, PriorityLabel, Status, statusLabels, SubmittedAt } from '../reporting/shared';
@@ -95,7 +96,9 @@ function WorkDetail() {
         <dl>
           <dt>故障地点</dt><dd>{ticket.areaName} · {ticket.locationText}</dd>
           <dt>维修类别</dt><dd>{ticket.categoryName}</dd>
-          <dt>故障描述</dt><dd>{ticket.description}</dd>
+          <dt>故障描述</dt><dd>{ticket.description}
+            <ReportPhotoLinks ticketId={ticket.id} fileIds={ticket.attachmentIds} label="报修图片附件" />
+          </dd>
           {ticket.originalDescription !== ticket.description && <><dt>原始描述</dt><dd>{ticket.originalDescription}</dd></>}
           <dt>当前处理人</dt><dd>{ticket.assigneeId ?? '尚未分配'}</dd>
           <dt>最近更新</dt><dd><SubmittedAt value={ticket.updatedAt} /></dd>

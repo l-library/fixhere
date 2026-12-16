@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Button } from 'antd';
 import { MessageOutlined, SendOutlined } from '@ant-design/icons';
 import { reports } from './api';
+import { PhotoPicker, ReportPhotoLinks, useReportPhotos } from './ReportPhotos';
 import { errorMessage, Load, SubmittedAt } from './shared';
 import type { Comment, Page, TicketDetail } from './types';
 
@@ -17,6 +18,7 @@ function Messages({ data }: { data: Page<Comment> }) {
         <li key={comment.id} className={comment.mine ? 'is-mine' : undefined}>
           <div><strong>{comment.mine ? '我' : '工单参与者'}</strong><SubmittedAt value={comment.createdAt} /></div>
           <p>{comment.content}</p>
+          <ReportPhotoLinks ticketId={comment.ticketId} fileIds={comment.attachmentIds} label="补充图片附件" />
         </li>
       ))}
     </ol>
@@ -26,6 +28,7 @@ function Messages({ data }: { data: Page<Comment> }) {
 export function Conversation({ ticket }: { ticket: TicketDetail }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
+  const photos = useReportPhotos();
   const [error, setError] = useState('');
   const [target, setTarget] = useState<{ page: number; postedId?: string }>({ page: 0 });
   const load = useCallback(async (signal: AbortSignal) => {
@@ -41,11 +44,15 @@ export function Conversation({ ticket }: { ticket: TicketDetail }) {
   async function send(event: FormEvent<HTMLFormElement>, data: Page<Comment>) {
     event.preventDefault();
     if (sending || !text.trim()) return;
+    const form = event.currentTarget;
     setSending(true);
     setError('');
     try {
-      const posted = await reports.comment(ticket.id, text.trim());
+      const attachmentIds = await photos.upload();
+      if (!attachmentIds || !form.isConnected) return;
+      const posted = await reports.comment(ticket.id, text.trim(), attachmentIds.length ? attachmentIds : undefined);
       setText('');
+      photos.remove();
       setTarget({ page: Math.floor(data.totalElements / data.size), postedId: posted.id });
     } catch (e) {
       setError(errorMessage(e));
@@ -73,6 +80,7 @@ export function Conversation({ ticket }: { ticket: TicketDetail }) {
                 <label htmlFor="report-comment">补充说明</label>
                 <textarea id="report-comment" rows={3} required maxLength={5000} value={text} disabled={sending}
                   placeholder="补充现场情况，或回复维修人员的问题" onChange={e => setText(e.target.value)} />
+                <PhotoPicker selection={photos} disabled={sending} />
                 {error && <p role="alert">{error}</p>}
                 <div>
                   <span>{text.length} / 5000</span>

@@ -71,8 +71,8 @@ a.record-row:is(:hover, :focus-visible) { background: #f7f9ff; color: var(--bran
 .record-conversation h2 .anticon { color: var(--brand); margin-right: 4px; }
 .record-no-comments { margin: 22px 0; padding: 26px 18px; text-align: center; color: var(--muted); font-size: 14px; background: #f7f9fd; border-radius: 12px; }
 .record-history { max-height: min(420px, 46vh); overflow-y: auto; }
-.record-history li { display: flex; flex-direction: column; align-items: start; gap: 6px; margin: 20px 0; }
-.record-history li > div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; }
+.record-history > li { display: flex; flex-direction: column; align-items: start; gap: 6px; margin: 20px 0; }
+.record-history > li > div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; }
 .record-history time { color: var(--muted); font-size: 12px; }
 .record-history p {
   margin: 0;
