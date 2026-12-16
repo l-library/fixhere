@@ -10,7 +10,9 @@ public final class DuplicateFeatures {
     private static final String NUMBER = "([0-9]{1,3}|[一二三四五六七八九]?十[一二三四五六七八九]?|[一二三四五六七八九])";
     private static final Pattern ORDINAL = Pattern.compile(
             "(?:从|自)?([左右])(?:边|侧)?(?:数|起)(?:第)?" + NUMBER + "(个|只|盏|张|扇|台|座)");
-    private static final Pattern ROW = Pattern.compile("最后一排|末排|首排|第" + NUMBER + "排");
+    private static final Pattern ROW = Pattern.compile(
+            "最后一排|末排|首排|(?:(?:(?:从|自)?([前后左右])(?:面|边|侧)?(?:[往向][前后左右])?(?:数|起)|倒数)\\s*第?|第)"
+            + "\\s*" + NUMBER + "\\s*排");
     private static final Pattern POLE = Pattern.compile("(?:路灯杆?|灯杆)(?:编号)?" + NUMBER + "号");
     private static final Pattern TAP_DRY = Pattern.compile(
             "龙头(?:并)?(?:没有|没|不|未)(?:再)?(?:漏|滴水|渗水)|(?:不是|并非)水?龙头(?:漏水|滴水|渗水)");
@@ -27,6 +29,33 @@ public final class DuplicateFeatures {
             "电源|灯|照明|空调|风扇|热水|冷水|冷热|不是|并非|不再|正常|恢复|修好|排除|没发现|未发现");
 
     private record Ordinal(String direction, int number, String unit) {}
+    private record Row(String origin, int number) {
+        static Row parse(Matcher match) {
+            return switch (match.group()) {
+                case "首排" -> new Row("", 1);
+                case "末排", "最后一排" -> new Row("", -1);
+                default -> {
+                    String direction = match.group(1);
+                    if (direction == null) direction = match.group().startsWith("倒数") ? "后" : "";
+                    yield new Row(direction, DuplicateFeatures.number(match.group(2)));
+                }
+            };
+        }
+
+        boolean conflictsWith(Row other) {
+            // Without a row count, opposite origins cannot be converted to a common index.
+            if (!origin.equals(other.origin) || number == other.number) return false;
+            // A numbered row can itself be the last row. Preserve only the first/last distinction.
+            if (number == -1 || other.number == -1) return number == 1 || other.number == 1;
+            return true;
+        }
+
+        String hint() {
+            if (number == -1) return "末排";
+            return (origin.isEmpty() ? "" : "从" + origin + "数") + "第" + number + "排";
+        }
+    }
+
     private record Outlet(int floor, String gate, String position, String side) {
         boolean conflictsWith(Outlet other) {
             return floor != other.floor || !gate.equals(other.gate) || !side.equals(other.side)
@@ -36,7 +65,7 @@ public final class DuplicateFeatures {
     private enum Leak { TAP, PIPE_NOT_TAP, UNKNOWN }
 
     private final Ordinal ordinal;
-    private final Integer row;
+    private final Row row;
     private final Integer pole;
     private final Leak leak;
     private final Outlet outlet;
@@ -44,11 +73,7 @@ public final class DuplicateFeatures {
     public DuplicateFeatures(String description, String location) {
         String text = location + "，" + description;
         ordinal = unique(ORDINAL, text, m -> new Ordinal(m.group(1), number(m.group(2)), m.group(3)));
-        row = unique(ROW, text, m -> switch (m.group()) {
-            case "末排", "最后一排" -> -1;
-            case "首排" -> 1;
-            default -> number(m.group(1));
-        });
+        row = unique(ROW, text, Row::parse);
         pole = unique(POLE, text, m -> number(m.group(1)));
         leak = leakSource(description);
         var station = STATION.matcher(location);
@@ -93,9 +118,7 @@ public final class DuplicateFeatures {
     boolean conflictsWith(DuplicateFeatures other) {
         if (ordinal != null && other.ordinal != null && ordinal.direction.equals(other.ordinal.direction)
                 && ordinal.unit.equals(other.ordinal.unit) && ordinal.number != other.ordinal.number) return true;
-        // A last row can be, for example, row 6. Only first vs last is unambiguous.
-        if (row != null && other.row != null && !row.equals(other.row)
-                && (row > 0 && other.row > 0 || row == 1 || other.row == 1)) return true;
+        if (row != null && other.row != null && row.conflictsWith(other.row)) return true;
         if (pole != null && other.pole != null && !pole.equals(other.pole)) return true;
         if (leak != Leak.UNKNOWN && other.leak != Leak.UNKNOWN && leak != other.leak) return true;
         return outlet != null && other.outlet != null && outlet.conflictsWith(other.outlet);
@@ -118,7 +141,7 @@ public final class DuplicateFeatures {
         var words = new StringBuilder();
         if (ordinal != null) words.append("从").append(ordinal.direction).append("数第")
                 .append(ordinal.number).append(ordinal.unit).append(' ');
-        if (row != null) words.append(row == -1 ? "末排" : "第" + row + "排").append(' ');
+        if (row != null) words.append(row.hint()).append(' ');
         if (pole != null) words.append("灯杆").append(pole).append("号 ");
         if (outlet != null) words.append(outlet.side).append("侧");
         return words.toString().strip();

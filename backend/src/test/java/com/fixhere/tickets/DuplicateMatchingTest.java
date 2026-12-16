@@ -111,6 +111,18 @@ class DuplicateMatchingTest {
     }
 
     @Test
+    void keepsReverseRowMatchesAndRejectsOnlyConflictsFromTheSameOrigin() {
+        var reverse = candidate("靠窗座椅松动", "从后数第三排靠窗座椅");
+        var different = candidate("靠窗座椅松动", "从前数第三排靠窗座椅");
+        var result = assistant().suggest(new ReportAssistant.Input("靠窗座椅松动", "从前数第二排靠窗座椅",
+                "教学楼", "", List.of(), List.of(reverse, different)));
+        assertThat(result.matchingAvailable()).isTrue();
+        assertThat(result.matches()).extracting(Match::ticketId).containsExactly(reverse.id());
+        assertThat(requests).anySatisfy(data -> assertThat(mapper.readTree(data)
+                .at("/candidates/0/locationText").asString()).contains("从后数第3排").doesNotContain("靠窗座椅"));
+    }
+
+    @Test
     void doesNotChooseBetweenSeveralPlausibleOutletsOrExposeRawDescriptions() {
         reply = Reply.NONE;
         var first = candidate("左边开关卡死，接不到水。补充甲", "一楼西门外饮水台左侧");
