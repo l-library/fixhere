@@ -4,6 +4,7 @@ import { AccountAdminPage } from './AccountAdminPage';
 import { identityApi, type AccountSummary } from './api';
 import * as locations from '../locations/api';
 
+vi.mock('../reporting/ReportHeader', () => ({ ReportHeader: () => null }));
 
 const account: AccountSummary = {
   id: 'existing', username: 'existing', displayName: '维修人员', enabled: true,

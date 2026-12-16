@@ -24,7 +24,7 @@
 
 ## 维修闭环
 
-- 账号管理页支持创建、启停和替换职责、配对维修范围、管理区域，并配置维修人员在办数量上限；系统管理职责本身不授予工单读取或维修权限。区域管理页支持新增、修改和清空背景说明。
+- 系统管理员可从首页、报修页和管理页顶部进入“账号与职责”“区域与地图”。账号页支持创建、启停、替换职责/配对维修范围/管理区域，并配置维修人员在办数量上限；区域页支持新增、修改和清空背景说明。系统管理职责本身不授予工单读取或维修权限。
 - 维修人员进入 `/maintenance/pool` 领取，或在 `/maintenance/assigned` 提交维修说明与可选图片；区域管理员在 `/maintenance/managed` 指派/转派及调整优先级。报修人在自己的工单详情点击“维修进度与验收”，通过或说明原因退回；每轮结果及其图片与事件独立保留，退回再提交不覆盖旧结果。
 - 领取、指派/转派共用真实在办计数，计入处理中和待验收。按配置 → 有序账号 → 区域 → 类别 → 工单行锁协调，锁后重验范围、引用、版本和上限；结果提交人不能自验收，系统管理职责不自动获得工单权限。结果图片先经 `POST /files` 上传，再在提交结果时绑定；沿用单张 50 MiB、最多 5 张且合计 100 MiB 及 JPEG/PNG/WebP 限制。上传或绑定失败会回滚本轮写入并保留文字输入，可清除图片后仅提交文字。
 - 详情与历史只在对应结果展示附件，下载复用工单读取权限；关注者、无关账号及停用账号不可下载。系统提供站内到期提醒，入口 `/maintenance/reminders` 和顶部提醒标记：待领取提交满 1 小时后每 1 小时提醒本区域管理员；处理中自最近一次领取/指派/转派/退回满 4 小时后每 2 小时提醒当前仍具维修职责及对应区域/类别配对范围的处理人与本区域管理员；待验收自结果提交满 24 小时后每 24 小时提醒报修人与本区域管理员。提醒按当前阶段、权限和有效引用动态计算，不发送邮件/短信、不持久化通知记录，也不自动关闭工单。
@@ -109,7 +109,7 @@ Set-Location backend
 | `frontend/` | `npx playwright install chromium`、`npm run test:e2e` | 先启动完整 Compose，验证真实链路；改端口时设置 `PLAYWRIGHT_BASE_URL` |
 | 根目录 | `plantuml -tsvg -charset UTF-8 "docs/diagrams/*.puml"` | 修改 PUML 后重新生成 SVG，需 PlantUML / Graphviz |
 
-新增的 `frontend/e2e/identity-reporting.spec.ts` 与 `frontend/e2e/maintenance.spec.ts` 不模拟业务接口，验证真实登录、报修和评论图片预览与下载、维修结果图片上传与下载及旧 Session 拒绝。仅在隔离环境导出 `FIXHERE_BOOTSTRAP_ADMIN_USERNAME` 和 `FIXHERE_BOOTSTRAP_ADMIN_PASSWORD` 后运行；未提供时会明确跳过这些测试。CI 自动生成独立凭据并执行，不调用真实 AI。
+`frontend/e2e/admin.spec.ts` 验证管理导航、账号职责/范围、区域背景和在办上限配置；`frontend/e2e/identity-reporting.spec.ts` 与 `frontend/e2e/maintenance.spec.ts` 验证报修和维修闭环。这些测试不模拟业务接口，验证真实登录、报修和评论图片预览与下载、维修结果图片上传与下载及旧 Session 拒绝。仅在隔离环境导出 `FIXHERE_BOOTSTRAP_ADMIN_USERNAME` 和 `FIXHERE_BOOTSTRAP_ADMIN_PASSWORD` 后运行；未提供时会明确跳过这些测试。CI 自动生成独立凭据并执行，不调用真实 AI。
 
 Windows Maven 命令换成 `.\mvnw.cmd`。Playwright 若提示缺系统库，交由操作者确认安装，不自动提权。
 

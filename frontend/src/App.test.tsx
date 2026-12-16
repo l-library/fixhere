@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { identityApi, type Me } from './features/identity/api';
 import { ReportError, reports } from './features/reporting/api';
+import * as locations from './features/locations/api';
 
 function renderApp(path = '/') { return render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>); }
 const healthy = { name: 'FixHere', apiVersion: 'v1', stage: 'SKELETON' };
@@ -31,6 +32,7 @@ describe('foundation page', () => {
     expect(await screen.findByRole('link', { name: '登录' })).toHaveAttribute('href', '/login');
     expect(screen.queryByRole('link', { name: /到期提醒/ })).not.toBeInTheDocument();
     expect(reminders).not.toHaveBeenCalled();
+    expect(screen.queryByRole('navigation', { name: '系统管理' })).not.toBeInTheDocument();
   });
 
   it('keeps a useful error and allows retry', async () => {
@@ -64,6 +66,48 @@ describe('foundation page', () => {
     renderApp();
     expect(await screen.findByText('暂时无法连接后端')).toBeInTheDocument();
     expect(await screen.findByText(/HTTP 503/)).toBeInTheDocument();
+  });
+});
+
+describe('management navigation and access', () => {
+  it.each(['/', '/reports'])('shows usable management links to system admins on %s', async path => {
+    mockFetch(Response.json(healthy));
+    vi.spyOn(identityApi, 'me').mockResolvedValue({ ...student, roles: ['SYSTEM_ADMIN'] });
+    vi.spyOn(identityApi, 'listAccounts').mockResolvedValue([]);
+    vi.spyOn(identityApi, 'getPolicy').mockResolvedValue({ activeTicketLimit: 5 });
+    vi.spyOn(locations, 'listAreas').mockResolvedValue([]);
+    vi.spyOn(locations, 'listCategories').mockResolvedValue([]);
+    vi.spyOn(locations, 'currentMap').mockResolvedValue(null);
+    vi.spyOn(locations, 'listMarkers').mockResolvedValue([]);
+    vi.spyOn(reports, 'options').mockResolvedValue({ areas: [], categories: [] });
+    vi.spyOn(reports, 'reminders').mockResolvedValue({ items: [], page: 0, size: 1, totalElements: 0, totalPages: 0 });
+    renderApp(path);
+    const accounts = await screen.findByRole('link', { name: '账号与职责' });
+    expect(accounts).toHaveAttribute('href', '/admin/accounts');
+    expect(screen.getByRole('link', { name: '区域与地图' })).toHaveAttribute('href', '/admin/locations');
+    await userEvent.click(accounts);
+    expect(await screen.findByRole('heading', { name: '账号与职责配置' })).toBeVisible();
+    await userEvent.click(screen.getByRole('link', { name: '区域与地图' }));
+    expect(await screen.findByRole('heading', { name: '区域、类别与地图配置' })).toBeVisible();
+  });
+
+  it('hides management links from ordinary accounts', async () => {
+    mockFetch(Response.json(healthy));
+    vi.spyOn(identityApi, 'me').mockResolvedValue(student);
+    vi.spyOn(reports, 'reminders').mockResolvedValue({ items: [], page: 0, size: 1, totalElements: 0, totalPages: 0 });
+    renderApp();
+    await screen.findByText(student.displayName);
+    expect(screen.queryByRole('navigation', { name: '系统管理' })).not.toBeInTheDocument();
+  });
+
+  it.each(['/admin/accounts', '/admin/locations'])('still rejects direct non-system-admin access to %s', async path => {
+    vi.spyOn(identityApi, 'me').mockResolvedValue({ ...student, roles: ['AREA_ADMIN'] });
+    const list = vi.spyOn(identityApi, 'listAccounts');
+    const areas = vi.spyOn(locations, 'listAreas');
+    renderApp(path);
+    expect(await screen.findByText('需要系统管理职责。')).toBeVisible();
+    expect(list).not.toHaveBeenCalled();
+    expect(areas).not.toHaveBeenCalled();
   });
 });
 

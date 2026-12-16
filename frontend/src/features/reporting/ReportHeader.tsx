@@ -56,6 +56,12 @@ export function ReportHeader({ extra }: { extra?: ReactNode }) {
             ) : <Link className="account-action" to="/login">登录</Link>)}
         </div>
       </div>
+      {auth?.me?.roles.includes('SYSTEM_ADMIN') && (
+        <nav className="admin-nav" aria-label="系统管理">
+          <NavLink to="/admin/accounts">账号与职责</NavLink>
+          <NavLink to="/admin/locations">区域与地图</NavLink>
+        </nav>
+      )}
       {signOut === 'failed' && <p className="signout-error" role="alert">退出失败，请重试或<a href="/login">重新检查登录状态</a>。</p>}
       {guide !== undefined && (
         <Suspense fallback={<span role="status">正在打开报修指南…</span>}>

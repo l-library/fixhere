@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Button, Card, Form, Input, InputNumber, Select, Space, Table, Tag, Typography } from 'antd';
 import { identityApi, type AccountSummary, type Role } from './api';
 import { listAreas, listCategories } from '../locations/api';
+import { ReportHeader } from '../reporting/ReportHeader';
 
 const ROLE_OPTIONS: { label: string; value: Role }[] = [
   { label: '维修职责', value: 'TECHNICIAN' },
@@ -119,6 +120,7 @@ export function AccountAdminPage() {
 
   return (
     <>
+      <ReportHeader />
       <main className="page">
         <Typography.Title level={2}>账号与职责配置</Typography.Title>
         {error && <Alert className="form-alert" type="error" title={error} />}

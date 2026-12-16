@@ -5,6 +5,7 @@ import {
   setMap, setMarker, updateArea, updateCategory, uploadFiles,
   type Area, type Category, type MapInfo, type Marker,
 } from './api';
+import { ReportHeader } from '../reporting/ReportHeader';
 
 export function LocationAdminPage() {
   const [areas, setAreas] = useState<Area[]>([]);
@@ -57,6 +58,7 @@ export function LocationAdminPage() {
 
   return (
     <>
+      <ReportHeader />
       <main className="page">
       <Typography.Title level={2}>区域、类别与地图配置</Typography.Title>
       {error && <Alert className="form-alert" type="error" title={error} />}

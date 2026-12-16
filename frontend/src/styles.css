@@ -16,7 +16,9 @@ button, input, textarea, select { font: inherit; color: inherit; }
 a { color: var(--brand); text-underline-offset: 4px; }
 :focus-visible { outline: 3px solid #718ff8; outline-offset: 3px; }
 .site-header { background: #fff; border-bottom: 1px solid var(--line); }
-.site-bar, .report-main { width: min(var(--measure), 100% - 80px); margin-inline: auto; }
+.site-bar, .admin-nav, .report-main { width: min(var(--measure), 100% - 80px); margin-inline: auto; }
+.admin-nav { display: flex; flex-wrap: wrap; gap: 12px 24px; padding-bottom: 12px; }
+.admin-nav a[aria-current] { font-weight: 650; }
 .site-bar { display: flex; align-items: center; height: 72px; }
 .site-bar a { text-decoration: none; }
 .brand, .header-tools, .help-trigger, .site-bar nav, .site-bar nav a { display: flex; align-items: center; }
@@ -91,7 +93,7 @@ a { color: var(--brand); text-underline-offset: 4px; }
   .page-heading > p { margin-top: 4px; }
 }
 @media (max-width: 1199px) {
-  .site-bar, .report-main { width: min(var(--measure), 100% - 44px); }
+  .site-bar, .admin-nav, .report-main { width: min(var(--measure), 100% - 44px); }
   .site-bar nav { gap: 16px; margin-left: 22px; }
   .header-tools { gap: 14px; }
   .help-trigger > span:last-child { display: none; }
@@ -116,7 +118,7 @@ a { color: var(--brand); text-underline-offset: 4px; }
   .workflow li:nth-child(3) { border-left: none; }
 }
 @media (max-width: 520px) {
-  .site-bar, .report-main { width: calc(100% - 32px); }
+  .site-bar, .admin-nav, .report-main { width: calc(100% - 32px); }
   .site-bar nav a { padding-inline: 0; }
   .site-bar nav .anticon { font-size: 15px; }
   .page-heading > p { font-size: 13px; }

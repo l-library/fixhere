@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocationAdminPage } from './LocationAdminPage';
 import * as api from './api';
 
+vi.mock('../reporting/ReportHeader', () => ({ ReportHeader: () => null }));
 const area: api.Area = { id: 'area', name: '教学楼', background: '旧背景说明', enabled: false };
 
 beforeEach(() => {
