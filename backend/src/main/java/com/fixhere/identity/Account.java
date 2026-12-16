@@ -2,8 +2,6 @@ package com.fixhere.identity;
 
 import java.time.Instant;
 import java.util.Collection;
-import java.util.Collections;
-import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -98,7 +96,7 @@ public class Account {
     public Instant getUpdatedAt() { return updatedAt; }
 
     /** Unmodifiable snapshot; callers must not mutate entity state through it. */
-    public Set<Role> getRoles() { return Collections.unmodifiableSet(EnumSet.copyOf(roles)); }
+    public Set<Role> getRoles() { return Set.copyOf(roles); }
 
     public Set<Role> rolesSnapshot() { return new LinkedHashSet<>(roles); }
 }

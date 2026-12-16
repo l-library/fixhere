@@ -2,25 +2,18 @@ package com.fixhere.demo;
 
 import com.fixhere.FixHereApplication;
 import com.fixhere.config.AiProperties;
-import com.fixhere.tickets.ReportDirectory;
-import com.fixhere.tickets.ReportDirectory.Area;
-import com.fixhere.tickets.ReportDirectory.Category;
-import com.fixhere.tickets.ReportDirectory.Reporter;
 import java.nio.charset.StandardCharsets;
-import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.annotation.Order;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.userdetails.User;
-import org.springframework.security.crypto.factory.PasswordEncoderFactories;
-import org.springframework.security.provisioning.InMemoryUserDetailsManager;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.header.writers.StaticHeadersWriter;
 
@@ -41,7 +34,6 @@ public class LocalDemo {
         required("POSTGRES_PASSWORD");
         required("FIXHERE_DEMO_PASSWORD");
         String port = System.getenv().getOrDefault("SERVER_PORT", "18081");
-        // Use fixed launch arguments so inherited settings cannot redirect the listener or migrations.
         new SpringApplication(FixHereApplication.class, LocalDemo.class).run(
                 "--server.address=127.0.0.1", "--server.port=" + port, "--management.server.port=" + port,
                 "--server.servlet.session.cookie.name=FIXHERE_B_DEMO_V3",
@@ -56,12 +48,33 @@ public class LocalDemo {
         return value;
     }
 
+    /** Use real A rows and the production directory, not a second authentication/authorization model. */
     @Bean
-    InMemoryUserDetailsManager demoUsers() {
-        var encoder = PasswordEncoderFactories.createDelegatingPasswordEncoder();
-        var user = User.withUsername(USER).password(encoder.encode(required("FIXHERE_DEMO_PASSWORD")))
-                .roles("USER").build();
-        return new InMemoryUserDetailsManager(user);
+    CommandLineRunner demoFixtures(JdbcTemplate jdbc, PasswordEncoder encoder) {
+        return args -> {
+            jdbc.update("""
+                    INSERT INTO fixhere.account(id,username,display_name,password_hash,created_at,updated_at)
+                    VALUES (?,'demo','演示账号',?,now(),now())
+                    ON CONFLICT (id) DO UPDATE SET password_hash=excluded.password_hash, updated_at=now()
+                    """, id(USER), encoder.encode(required("FIXHERE_DEMO_PASSWORD")));
+            String[][] areas = {
+                {"library", "图书馆", "图书馆共四层，各层分东区和西区，不使用教室编号。"},
+                {"school", "第一教学楼", "教学楼设有带编号的教室、走廊和公共洗手间。"},
+                {"canteen", "学生食堂", "限公共用餐区和出入口，不含厨房专业设备。"}
+            };
+            for (var area : areas) {
+                jdbc.update("""
+                        INSERT INTO fixhere.area(id,name,background,created_at,updated_at) VALUES (?,?,?,now(),now())
+                        ON CONFLICT (id) DO NOTHING
+                        """, id(area[0]), area[1], area[2]);
+            }
+            for (var name : List.of("公共照明", "给排水", "门窗", "桌椅", "公共空调")) {
+                jdbc.update("""
+                        INSERT INTO fixhere.repair_category(id,name,created_at,updated_at) VALUES (?,?,now(),now())
+                        ON CONFLICT (id) DO NOTHING
+                        """, id(name), name);
+            }
+        };
     }
 
     @Bean
@@ -77,35 +90,6 @@ public class LocalDemo {
                 .build();
     }
 
-    @Bean
-    ReportDirectory demoDirectory() {
-        var areas = List.of(
-                new Area(id("library"), "图书馆", "图书馆共四层，各层分东区和西区，不使用教室编号。"),
-                new Area(id("school"), "第一教学楼", "教学楼设有带编号的教室、走廊和公共洗手间。"),
-                new Area(id("canteen"), "学生食堂", "限公共用餐区和出入口，不含厨房专业设备。"));
-        var categories = List.of("公共照明", "给排水", "门窗", "桌椅", "公共空调").stream()
-                .map(name -> new Category(id(name), name)).toList();
-        var reporter = new Reporter(id(USER), areas, categories);
-        return new ReportDirectory() {
-            @Override
-            public Optional<Reporter> resolve(Authentication session) {
-                return session != null && session.isAuthenticated() && USER.equals(session.getName())
-                        ? Optional.of(reporter) : Optional.empty();
-            }
-
-            @Override
-            public void lockAccountsForUpdate(Collection<UUID> accountIds) {
-                // The single test account has immutable grants.
-            }
-
-            @Override
-            public void lockActiveReferences(UUID areaId, UUID categoryId) {
-                // The in-memory demo catalog is immutable, so references cannot be disabled concurrently.
-            }
-        };
-    }
-
-    // Keep the same demo account and location references across restarts.
     private static UUID id(String key) {
         return UUID.nameUUIDFromBytes(("fixhere-b-demo:" + key).getBytes(StandardCharsets.UTF_8));
     }

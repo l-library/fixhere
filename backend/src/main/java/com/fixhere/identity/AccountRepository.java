@@ -15,6 +15,12 @@ public interface AccountRepository extends JpaRepository<Account, UUID> {
 
     boolean existsByUsername(String username);
 
+    boolean existsByIdAndEnabledTrue(UUID id);
+
+    // Scalar queries bypass the persistence context, including cached role collections.
+    @Query("select r from Account a join a.roles r where a.id = :id")
+    java.util.Set<Role> findCurrentRoles(@Param("id") UUID id);
+
     /**
      * Pessimistic write lock on the stable account row, including disabled accounts.
      * Caller must already be in a write transaction; the lock is held to commit.

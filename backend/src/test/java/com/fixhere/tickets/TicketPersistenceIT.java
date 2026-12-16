@@ -75,7 +75,7 @@ class TicketPersistenceIT {
     @Test
     void resultsAreIndependentRecordsAndThePendingPointerCanSelectTheCurrentRound() {
         Ticket ticket = persistTicket();
-        UUID technician = UUID.randomUUID();
+        UUID technician = account();
         RepairResult first = new RepairResult(ticket.getId(), technician, "第一轮维修");
         RepairResult second = new RepairResult(ticket.getId(), technician, "退回后的第二轮维修");
         entityManager.persist(first);
@@ -101,7 +101,7 @@ class TicketPersistenceIT {
     void deferredPointerAllowsTicketUpdateBeforeResultInsertAndChecksAtCommit() {
         UUID ticketId = new TransactionTemplate(transactionManager).execute(transaction -> {
             Ticket ticket = persistTicket();
-            RepairResult result = new RepairResult(ticket.getId(), UUID.randomUUID(), "维修说明");
+            RepairResult result = new RepairResult(ticket.getId(), account(), "维修说明");
             // The pointer temporarily precedes the insert, as can happen during a JPA flush.
             jdbc.update("""
                     UPDATE fixhere.ticket SET status = 'PENDING_ACCEPTANCE', assignee_id = ?,
@@ -166,7 +166,7 @@ class TicketPersistenceIT {
     void pendingResultCannotBelongToAnotherTicket() {
         Ticket ticket = persistTicket();
         Ticket other = persistTicket();
-        RepairResult otherResult = new RepairResult(other.getId(), UUID.randomUUID(), "其他工单的结果");
+        RepairResult otherResult = new RepairResult(other.getId(), account(), "其他工单的结果");
         entityManager.persist(otherResult);
         entityManager.flush();
 
@@ -185,7 +185,7 @@ class TicketPersistenceIT {
         jdbc.update("""
                 UPDATE fixhere.ticket SET status = 'PENDING_ACCEPTANCE', assignee_id = ?,
                     pending_repair_result_id = ? WHERE id = ?
-                """, UUID.randomUUID(), UUID.randomUUID(), ticket.getId());
+                """, account(), UUID.randomUUID(), ticket.getId());
         assertThatThrownBy(() -> jdbc.execute("SET CONSTRAINTS ALL IMMEDIATE"))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
@@ -194,14 +194,14 @@ class TicketPersistenceIT {
     void eventCannotReferenceAnotherTicketsRepairResult() {
         Ticket ticket = persistTicket();
         Ticket other = persistTicket();
-        RepairResult otherResult = new RepairResult(other.getId(), UUID.randomUUID(), "其他结果");
+        RepairResult otherResult = new RepairResult(other.getId(), account(), "其他结果");
         entityManager.persist(otherResult);
         entityManager.flush();
 
         assertThatThrownBy(() -> jdbc.update("""
                 INSERT INTO fixhere.ticket_event (id, ticket_id, type, actor_id, occurred_at, repair_result_id)
                 VALUES (?, ?, 'ACCEPTED', ?, now(), ?)
-                """, UUID.randomUUID(), ticket.getId(), UUID.randomUUID(), otherResult.getId()))
+                """, UUID.randomUUID(), ticket.getId(), account(), otherResult.getId()))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ticket_event_result_belongs_to_ticket");
     }
@@ -211,7 +211,7 @@ class TicketPersistenceIT {
         Ticket stale = persistTicket();
         entityManager.detach(stale);
         Ticket current = tickets.findById(stale.getId()).orElseThrow();
-        entityManager.persist(current.claim(UUID.randomUUID(), current.getVersion()));
+        entityManager.persist(current.claim(account(), current.getVersion()));
         entityManager.flush();
         assertThat(current.getVersion()).isEqualTo(stale.getVersion() + 1);
         assertThat(current.getUpdatedAt()).isAfterOrEqualTo(current.getCreatedAt());
@@ -223,9 +223,9 @@ class TicketPersistenceIT {
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void workflowCommitsIndependentRoundsVersionsAndEveryAuditSnapshot() {
-        UUID technician = UUID.randomUUID();
-        UUID replacement = UUID.randomUUID();
-        UUID administrator = UUID.randomUUID();
+        UUID technician = account();
+        UUID replacement = account();
+        UUID administrator = account();
         UUID ticketId = new TransactionTemplate(transactionManager).execute(transaction -> {
             Ticket ticket = persistTicket();
             entityManager.persist(TicketEvent.submitted(ticket));
@@ -298,7 +298,7 @@ class TicketPersistenceIT {
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void ticketResultAndEventAllRollBackAfterAFlushedWorkflowFailure() {
-        UUID technician = UUID.randomUUID();
+        UUID technician = account();
         UUID ticketId = new TransactionTemplate(transactionManager).execute(transaction -> {
             Ticket ticket = persistTicket();
             entityManager.persist(ticket.claim(technician, 0));
@@ -330,8 +330,8 @@ class TicketPersistenceIT {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void competingTransactionsCannotCommitTwoClaimsOrALosingAuditEvent() throws Exception {
         UUID ticketId = new TransactionTemplate(transactionManager).execute(transaction -> persistTicket().getId());
-        UUID firstActor = UUID.randomUUID();
-        UUID secondActor = UUID.randomUUID();
+        UUID firstActor = account();
+        UUID secondActor = account();
         CyclicBarrier start = new CyclicBarrier(2);
         // This checks the aggregate's @Version backstop, not the not-yet-integrated A/C lock protocol.
         try (var executor = Executors.newFixedThreadPool(2)) {
@@ -388,8 +388,21 @@ class TicketPersistenceIT {
         return ticket;
     }
 
-    private static Ticket newTicket() {
-        return new Ticket(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+    private UUID account() {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO fixhere.account(id, username, display_name, password_hash, enabled, created_at, updated_at)
+                VALUES (?, ?, '测试账号', 'unused', true, now(), now())
+                """, id, "test-" + id);
+        return id;
+    }
+
+    private Ticket newTicket() {
+        UUID area = UUID.randomUUID();
+        UUID category = UUID.randomUUID();
+        jdbc.update("INSERT INTO fixhere.area(id,name,created_at,updated_at) VALUES (?, '测试区域',now(),now())", area);
+        jdbc.update("INSERT INTO fixhere.repair_category(id,name,created_at,updated_at) VALUES (?, '测试类别',now(),now())", category);
+        return new Ticket(account(), area, category,
                 "漏水", "原始描述", "正式描述", "图书馆入口");
     }
 }

@@ -51,6 +51,8 @@ public class FileStorageService {
     @Transactional
     public List<FileView> upload(List<MultipartFile> uploads) {
         UUID uploaderId = identity.requireCurrentAccountId();
+        identity.lockAccountsForUpdate(List.of(uploaderId));
+        identity.requireCurrentAccountId();
         if (uploads == null || uploads.isEmpty() || uploads.size() > MAX_FILES_PER_BATCH) {
             throw invalid("A request must contain 1 to " + MAX_FILES_PER_BATCH + " images.");
         }
@@ -65,9 +67,11 @@ public class FileStorageService {
                     throw invalid("Each image must be non-empty and at most 50 MiB.");
                 }
                 String mediaType = detectMediaType(upload);
-                verifyPixelBounds(upload);
+                verifyImage(upload);
                 String storageKey = UUID.randomUUID() + extension(mediaType);
-                Files.copy(upload.getInputStream(), directory.resolve(storageKey));
+                try (InputStream input = upload.getInputStream()) {
+                    Files.copy(input, directory.resolve(storageKey));
+                }
 
                 StoredFile file = files.save(new StoredFile(UUID.randomUUID(), storageKey,
                         safeOriginalName(upload.getOriginalFilename()), mediaType, upload.getSize(),
@@ -129,7 +133,7 @@ public class FileStorageService {
         throw invalid("Only JPEG, PNG and WebP images are accepted.");
     }
 
-    private static void verifyPixelBounds(MultipartFile upload) {
+    private static void verifyImage(MultipartFile upload) {
         try (ImageInputStream stream = ImageIO.createImageInputStream(upload.getInputStream())) {
             if (stream == null) throw invalid("The image format could not be verified.");
             var readers = ImageIO.getImageReaders(stream);
@@ -142,11 +146,13 @@ public class FileStorageService {
                 if (width <= 0 || height <= 0 || width * height > MAX_PIXELS) {
                     throw invalid("The image dimensions are too large.");
                 }
+                // Decode only after bounding allocation; a valid header alone is not a valid image.
+                reader.read(0);
             } finally {
                 reader.dispose();
             }
         } catch (IOException e) {
-            throw invalid("The image dimensions could not be verified.");
+            throw invalid("The image content could not be verified.");
         }
     }
 

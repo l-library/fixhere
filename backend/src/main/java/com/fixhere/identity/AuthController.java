@@ -14,6 +14,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -30,29 +31,27 @@ public class AuthController {
     private final AuthenticationManager authenticationManager;
     private final SecurityContextRepository contextRepository;
     private final CsrfTokenRepository csrfRepository;
+    private final SessionAuthenticationStrategy sessionStrategy;
     private final IdentityService identity;
     private final AccountRepository accounts;
 
     public AuthController(AuthenticationManager authenticationManager,
                           SecurityContextRepository contextRepository,
                           CsrfTokenRepository csrfRepository,
+                          SessionAuthenticationStrategy sessionStrategy,
                           IdentityService identity,
                           AccountRepository accounts) {
         this.authenticationManager = authenticationManager;
         this.contextRepository = contextRepository;
         this.csrfRepository = csrfRepository;
+        this.sessionStrategy = sessionStrategy;
         this.identity = identity;
         this.accounts = accounts;
     }
 
     /** Obtain CSRF token before login; fetch a fresh one after login/logout. */
     @GetMapping("/csrf")
-    public Map<String, String> csrf(HttpServletRequest request, HttpServletResponse response) {
-        CsrfToken token = csrfRepository.loadToken(request);
-        if (token == null) {
-            token = csrfRepository.generateToken(request);
-            csrfRepository.saveToken(token, request, response);
-        }
+    public Map<String, String> csrf(CsrfToken token) {
         return Map.of("token", token.getToken(), "headerName", token.getHeaderName());
     }
 
@@ -61,6 +60,7 @@ public class AuthController {
                                       HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
         Authentication authenticated = authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(request.username(), request.password()));
+        sessionStrategy.onAuthentication(authenticated, httpRequest, httpResponse);
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(authenticated);
         SecurityContextHolder.setContext(context);
@@ -70,6 +70,9 @@ public class AuthController {
 
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
+        csrfRepository.saveToken(null, httpRequest, httpResponse);
+        var session = httpRequest.getSession(false);
+        if (session != null) session.invalidate();
         SecurityContextHolder.clearContext();
         contextRepository.saveContext(SecurityContextHolder.createEmptyContext(), httpRequest, httpResponse);
         return ResponseEntity.noContent().build();

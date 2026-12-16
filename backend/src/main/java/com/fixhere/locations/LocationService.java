@@ -137,6 +137,7 @@ public class LocationService {
         MapMarker marker = markers.findById(areaId).orElseGet(() -> new MapMarker(areaId,
                 map.getVersion(), x, y, true, Instant.now()));
         marker.relocate(map.getVersion(), x, y);
+        markers.save(marker);
         return new MarkerView(marker.getAreaId(), marker.getMapVersion(),
                 marker.getxRatio(), marker.getyRatio(), marker.isConfirmed());
     }

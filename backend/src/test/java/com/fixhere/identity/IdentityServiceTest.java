@@ -1,6 +1,5 @@
 package com.fixhere.identity;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -29,8 +28,7 @@ class IdentityServiceTest {
     @Test
     void disabledAccountHasNoAccessProjection() {
         UUID id = UUID.randomUUID();
-        Account disabled = account(id, false, Set.of(Role.SYSTEM_ADMIN));
-        when(accounts.findById(id)).thenReturn(Optional.of(disabled));
+        when(accounts.existsByIdAndEnabledTrue(id)).thenReturn(false);
 
         assertThat(service.findEnabledAccess(id)).isEmpty();
         verifyNoInteractions(scopes, managedAreas);
@@ -43,7 +41,8 @@ class IdentityServiceTest {
         UUID areaB = UUID.randomUUID();
         UUID categoryLight = UUID.randomUUID();
         UUID categoryWater = UUID.randomUUID();
-        when(accounts.findById(id)).thenReturn(Optional.of(account(id, true, Set.of(Role.TECHNICIAN))));
+        when(accounts.existsByIdAndEnabledTrue(id)).thenReturn(true);
+        when(accounts.findCurrentRoles(id)).thenReturn(Set.of(Role.TECHNICIAN));
         when(scopes.findByAccountId(id)).thenReturn(List.of(
                 new RepairScope(id, areaA, categoryLight), new RepairScope(id, areaB, categoryWater)));
         when(managedAreas.findByAccountId(id)).thenReturn(List.of());
@@ -68,8 +67,4 @@ class IdentityServiceTest {
         assertThat(captor.getAllValues()).containsExactly(second, first);
     }
 
-    private static Account account(UUID id, boolean enabled, Set<Role> roles) {
-        Instant now = Instant.now();
-        return new Account(id, "user" + id, "用户", "hash", enabled, now, now, roles);
-    }
 }

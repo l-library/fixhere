@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.fixhere.ai.ReportAssistant;
+import com.fixhere.identity.AccountPrincipal;
 import jakarta.persistence.EntityManager;
 import java.util.HashMap;
 import java.util.List;
@@ -71,6 +72,7 @@ class ReportFlowIT {
     @MockitoBean ReportDirectory directory;
 
     private final Map<String, Reporter> accounts = new HashMap<>();
+    private final Map<String, AccountPrincipal> principals = new HashMap<>();
 
     @BeforeEach
     void directoryFixtures() {
@@ -87,7 +89,23 @@ class ReportFlowIT {
                 Set.of(new RepairScope(HALL.id(), WATER.id()), new RepairScope(LIBRARY.id(), LIGHT.id())), Set.of()));
         when(directory.resolve(any())).thenAnswer(call ->
                 Optional.ofNullable(accounts.get(call.getArgument(0, Authentication.class).getName())));
-        // The test directory has no physical area/category rows. One test simulates a failed locked recheck.
+        areas.forEach(area -> jdbc.update("""
+                INSERT INTO fixhere.area(id,name,background,created_at,updated_at) VALUES (?,?,?,now(),now())
+                """, area.id(), area.name(), area.background()));
+        categories.forEach(category -> jdbc.update("""
+                INSERT INTO fixhere.repair_category(id,name,created_at,updated_at) VALUES (?,?,now(),now())
+                """, category.id(), category.name()));
+        accounts.forEach((name, reporter) -> {
+            jdbc.update("""
+                    INSERT INTO fixhere.account(id,username,display_name,password_hash,created_at,updated_at)
+                    VALUES (?,?,?,'unused',now(),now())
+                    """, reporter.accountId(), name, name);
+            principals.put(name, new AccountPrincipal(reporter.accountId(), name, "unused", List.of()));
+        });
+    }
+
+    private AccountPrincipal principal(String name) {
+        return principals.get(name);
     }
 
     private UUID account(String name) {
@@ -100,7 +118,7 @@ class ReportFlowIT {
     }
 
     private ResultActions write(String path, String actor, Object body) throws Exception {
-        return mvc.perform(post(path).with(user(actor)).with(csrf()).contentType(APPLICATION_JSON)
+        return mvc.perform(post(path).with(user(principal(actor))).with(csrf()).contentType(APPLICATION_JSON)
                 .content(mapper.writeValueAsBytes(body)));
     }
 
@@ -116,16 +134,16 @@ class ReportFlowIT {
     @Test
     void realSessionCsrfAndServerDefaultsCreateOneSubmissionEvent() throws Exception {
         mvc.perform(get(REPORTS + "/options")).andExpect(status().isUnauthorized());
-        mvc.perform(get(REPORTS + "/options").with(user("empty")))
+        mvc.perform(get(REPORTS + "/options").with(user(principal("empty"))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.areas").isEmpty());
         byte[] payload = mapper.writeValueAsBytes(form(HALL));
-        mvc.perform(post(TICKETS).with(user("alice")).contentType(APPLICATION_JSON).content(payload))
+        mvc.perform(post(TICKETS).with(user(principal("alice"))).contentType(APPLICATION_JSON).content(payload))
                 .andExpect(status().isForbidden());
 
         var session = new MockHttpSession();
-        var csrf = body(mvc.perform(get(REPORTS + "/csrf").session(session).with(user("alice")))
+        var csrf = body(mvc.perform(get(REPORTS + "/csrf").session(session).with(user(principal("alice"))))
                 .andExpect(status().isOk()));
-        var created = mvc.perform(post(TICKETS).session(session).with(user("alice"))
+        var created = mvc.perform(post(TICKETS).session(session).with(user(principal("alice")))
                         .header(csrf.get("headerName").stringValue(), csrf.get("token").stringValue())
                         .contentType(APPLICATION_JSON).content(payload))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.reporterId").value(account("alice").toString()))
@@ -148,15 +166,15 @@ class ReportFlowIT {
     void disabledAccountCannotReuseSessionOrSeeItsOwnReport() throws Exception {
         var id = submit(HALL);
         var session = new MockHttpSession();
-        mvc.perform(get(TICKETS + "/{id}", id).session(session).with(user("alice"))).andExpect(status().isOk());
+        mvc.perform(get(TICKETS + "/{id}", id).session(session).with(user(principal("alice")))).andExpect(status().isOk());
         accounts.remove("alice");
-        mvc.perform(get(REPORTS + "/csrf").session(session).with(user("alice")))
+        mvc.perform(get(REPORTS + "/csrf").session(session).with(user(principal("alice"))))
                 .andExpect(status().isUnauthorized());
-        mvc.perform(get(TICKETS + "/{id}", id).session(session).with(user("alice")))
+        mvc.perform(get(TICKETS + "/{id}", id).session(session).with(user(principal("alice"))))
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"));
         write(TICKETS, "alice", form(HALL)).andExpect(status().isUnauthorized());
-        mvc.perform(get(SUMMARIES + "/{id}", id).with(user("alice"))).andExpect(status().isUnauthorized());
-        mvc.perform(get(TICKETS + "/{id}", id).with(user("manager"))).andExpect(status().isOk());
+        mvc.perform(get(SUMMARIES + "/{id}", id).with(user(principal("alice")))).andExpect(status().isUnauthorized());
+        mvc.perform(get(TICKETS + "/{id}", id).with(user(principal("manager")))).andExpect(status().isOk());
     }
 
     @Test
@@ -231,28 +249,28 @@ class ReportFlowIT {
         var id = submit(HALL);
         String path = TICKETS + "/" + id;
         write(path + "/comments", "alice", Map.of("content", "修好了")).andExpect(status().isCreated());
-        mvc.perform(put(path + "/follow").with(user("bob"))).andExpect(status().isForbidden());
+        mvc.perform(put(path + "/follow").with(user(principal("bob")))).andExpect(status().isForbidden());
         for (int i = 0; i < 2; i++) {
-            mvc.perform(put(path + "/follow").with(user("bob")).with(csrf())).andExpect(status().isNoContent());
+            mvc.perform(put(path + "/follow").with(user(principal("bob"))).with(csrf())).andExpect(status().isNoContent());
         }
         entities.clear(); // Compare list and detail at PostgreSQL timestamp precision.
-        var list = body(mvc.perform(get(SUMMARIES).param("following", "true").with(user("bob")))
+        var list = body(mvc.perform(get(SUMMARIES).param("following", "true").with(user(principal("bob"))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1)));
         assertSummary(list.at("/items/0"));
-        var detail = body(mvc.perform(get(SUMMARIES + "/{id}", id).with(user("bob")))
+        var detail = body(mvc.perform(get(SUMMARIES + "/{id}", id).with(user(principal("bob"))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.following").value(true)));
         assertSummary(detail);
         assertThat(list.at("/items/0")).isEqualTo(detail);
-        mvc.perform(get(SUMMARIES + "/{id}", id).with(user("alice"))).andExpect(jsonPath("$.following").value(false));
-        mvc.perform(get(TICKETS + "/mine").with(user("bob"))).andExpect(jsonPath("$.items").isEmpty());
-        mvc.perform(get(path).with(user("bob"))).andExpect(status().isNotFound());
-        mvc.perform(get(path + "/comments").with(user("bob"))).andExpect(status().isNotFound());
+        mvc.perform(get(SUMMARIES + "/{id}", id).with(user(principal("alice")))).andExpect(jsonPath("$.following").value(false));
+        mvc.perform(get(TICKETS + "/mine").with(user(principal("bob")))).andExpect(jsonPath("$.items").isEmpty());
+        mvc.perform(get(path).with(user(principal("bob")))).andExpect(status().isNotFound());
+        mvc.perform(get(path + "/comments").with(user(principal("bob")))).andExpect(status().isNotFound());
         write(path + "/comments", "bob", Map.of("content", "你好")).andExpect(status().isNotFound());
         for (int i = 0; i < 2; i++) {
-            mvc.perform(delete(path + "/follow").with(user("bob")).with(csrf())).andExpect(status().isNoContent());
+            mvc.perform(delete(path + "/follow").with(user(principal("bob"))).with(csrf())).andExpect(status().isNoContent());
         }
-        mvc.perform(get(SUMMARIES).param("following", "true").with(user("bob"))).andExpect(jsonPath("$.items").isEmpty());
-        mvc.perform(get(path).with(user("alice"))).andExpect(jsonPath("$.version").value(0))
+        mvc.perform(get(SUMMARIES).param("following", "true").with(user(principal("bob")))).andExpect(jsonPath("$.items").isEmpty());
+        mvc.perform(get(path).with(user(principal("alice")))).andExpect(jsonPath("$.version").value(0))
                 .andExpect(jsonPath("$.status").value("UNCLAIMED"));
         verifyNoInteractions(assistant);
     }
@@ -268,13 +286,13 @@ class ReportFlowIT {
         write(other, "other", Map.of("content", "另一个区域")).andExpect(status().isCreated());
         write(comments, "other", Map.of("content", "越权")).andExpect(status().isNotFound());
         write(other, "manager", Map.of("content", "越权")).andExpect(status().isNotFound());
-        mvc.perform(get(comments).with(user("tech")).param("size", "1")).andExpect(status().isOk())
+        mvc.perform(get(comments).with(user(principal("tech"))).param("size", "1")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(2)).andExpect(jsonPath("$.totalPages").value(2))
                 .andExpect(jsonPath("$.items[0].mine").value(true));
-        mvc.perform(get(comments).with(user("tech")).param("size", "1").param("page", "1"))
+        mvc.perform(get(comments).with(user(principal("tech"))).param("size", "1").param("page", "1"))
                 .andExpect(jsonPath("$.items[0].content").value("位置已核实"))
                 .andExpect(jsonPath("$.items[0].mine").value(false));
-        mvc.perform(get(comments).with(user("alice")).param("size", "101")).andExpect(status().isBadRequest());
+        mvc.perform(get(comments).with(user(principal("alice"))).param("size", "101")).andExpect(status().isBadRequest());
     }
 
     @Test
@@ -290,15 +308,15 @@ class ReportFlowIT {
 
         String path = TICKETS + "/" + id;
         write(path + "/comments", "tech", Map.of("content", "已接手")).andExpect(status().isCreated());
-        mvc.perform(get(path).with(user("former"))).andExpect(status().isOk())
+        mvc.perform(get(path).with(user(principal("former")))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.canComment").value(false));
-        mvc.perform(get(path + "/comments").with(user("former"))).andExpect(status().isOk())
+        mvc.perform(get(path + "/comments").with(user(principal("former")))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].content").value("已接手"));
         write(path + "/comments", "former", Map.of("content", "越权")).andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
-        mvc.perform(get(TICKETS + "/{id}", other).with(user("former"))).andExpect(status().isNotFound());
+        mvc.perform(get(TICKETS + "/{id}", other).with(user(principal("former")))).andExpect(status().isNotFound());
         accounts.remove("former");
-        mvc.perform(get(path).with(user("former"))).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).with(user(principal("former")))).andExpect(status().isUnauthorized());
     }
 
     private ResultActions assist() throws Exception {
@@ -353,10 +371,10 @@ class ReportFlowIT {
         assist().andExpect(status().isOk()).andExpect(jsonPath("$.available").value(false))
                 .andExpect(jsonPath("$.matchingAvailable").value(false));
         var id = submit(HALL);
-        mvc.perform(get(TICKETS + "/mine").with(user("alice"))).andExpect(status().isOk())
+        mvc.perform(get(TICKETS + "/mine").with(user(principal("alice")))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.items[0].id").value(id.toString()));
-        mvc.perform(get(TICKETS + "/mine").with(user("bob"))).andExpect(jsonPath("$.items").isEmpty());
+        mvc.perform(get(TICKETS + "/mine").with(user(principal("bob")))).andExpect(jsonPath("$.items").isEmpty());
         verify(assistant).suggest(any());
     }
 
@@ -371,18 +389,18 @@ class ReportFlowIT {
         write(TICKETS, "bob", form(HALL)).andExpect(status().isCreated());
         jdbc.update("update fixhere.ticket set created_at = '2026-01-04 00:00:00+00' where reporter_id = ?", account("bob"));
         entities.clear();
-        mvc.perform(get(TICKETS + "/mine").with(user("alice")))
+        mvc.perform(get(TICKETS + "/mine").with(user(principal("alice"))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(3))
                 .andExpect(jsonPath("$.items[0].id").value(high.toString()))
                 .andExpect(jsonPath("$.items[1].id").value(normal.toString()))
                 .andExpect(jsonPath("$.items[2].id").value(low.toString()));
-        mvc.perform(get(TICKETS + "/mine").with(user("alice")).param("size", "1").param("page", "1")
+        mvc.perform(get(TICKETS + "/mine").with(user(principal("alice"))).param("size", "1").param("page", "1")
                         .param("priority", "LOW,HIGH").param("status", "UNCLAIMED,CLOSED")
                         .param("areaId", HALL.id().toString()).param("categoryId", LIGHT.id().toString())
                         .param("sort", "priority,asc", "createdAt,desc"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalPages").value(2))
                 .andExpect(jsonPath("$.items[0].id").value(high.toString()));
-        mvc.perform(get(SUMMARIES).with(user("bob")).param("areaId", HALL.id().toString())
+        mvc.perform(get(SUMMARIES).with(user(principal("bob"))).param("areaId", HALL.id().toString())
                         .param("createdFrom", "2026-01-02T00:00:00Z").param("createdTo", "2026-01-03T00:00:00Z"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.items[0].id").value(high.toString()))
@@ -395,14 +413,14 @@ class ReportFlowIT {
                 "categoryId", "xyz", "areaId", "1-2-3-4-5", "createdTo", "yesterday",
                 "sort", "title,asc", "reporterId", account("bob").toString());
         for (var filter : invalid.entrySet()) {
-            mvc.perform(get(TICKETS + "/mine").with(user("alice")).param(filter.getKey(), filter.getValue()))
+            mvc.perform(get(TICKETS + "/mine").with(user(principal("alice"))).param(filter.getKey(), filter.getValue()))
                     .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
         }
-        mvc.perform(get(SUMMARIES).with(user("alice")).param("createdFrom", "2026-01-01T00:00:00Z")
+        mvc.perform(get(SUMMARIES).with(user(principal("alice"))).param("createdFrom", "2026-01-01T00:00:00Z")
                         .param("createdTo", "2026-01-01T00:00:00Z")).andExpect(status().isBadRequest());
-        mvc.perform(get(SUMMARIES).with(user("alice")).param("following", "invalid"))
+        mvc.perform(get(SUMMARIES).with(user(principal("alice"))).param("following", "invalid"))
                 .andExpect(status().isBadRequest());
-        mvc.perform(get(SUMMARIES).with(user("alice")).param("sort", "priority,desc", "updatedAt,other"))
+        mvc.perform(get(SUMMARIES).with(user(principal("alice"))).param("sort", "priority,desc", "updatedAt,other"))
                 .andExpect(status().isBadRequest());
     }
 }

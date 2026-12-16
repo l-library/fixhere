@@ -13,7 +13,7 @@ import jakarta.persistence.Table;
 public class CampusMap {
     @Id
     @Column(name = "singleton", nullable = false)
-    private boolean singleton;
+    private Boolean singleton;
 
     @Column(nullable = false)
     private int version;

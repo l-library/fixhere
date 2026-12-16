@@ -16,6 +16,9 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.fixhere.config.ApiProblemException;
 import com.fixhere.locations.AreaRepository;
 import com.fixhere.locations.RepairCategoryRepository;
@@ -48,7 +51,8 @@ public class IdentityService {
     public UUID requireCurrentAccountId() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken
-                || !(auth.getPrincipal() instanceof AccountPrincipal principal)) {
+                || !(auth.getPrincipal() instanceof AccountPrincipal principal)
+                || !accounts.existsByIdAndEnabledTrue(principal.getAccountId())) {
             throw new ApiProblemException(HttpStatus.UNAUTHORIZED, "AUTHENTICATION_REQUIRED",
                     "The request is not permitted.");
         }
@@ -58,19 +62,19 @@ public class IdentityService {
     /** Current authorization of an enabled account; disabled or missing -> empty. */
     @Transactional(readOnly = true)
     public Optional<AccountAccess> findEnabledAccess(UUID accountId) {
-        return accounts.findById(accountId).filter(Account::isEnabled).map(account -> {
-            Set<AccountAccess.RepairScopeView> scopeViews = scopes.findByAccountId(accountId).stream()
-                    .map(scope -> new AccountAccess.RepairScopeView(scope.getAreaId(), scope.getCategoryId()))
-                    .collect(Collectors.toSet());
-            Set<UUID> managed = managedAreas.findByAccountId(accountId).stream()
-                    .map(ManagedArea::getAreaId).collect(Collectors.toSet());
-            return new AccountAccess(accountId, account.getRoles(), scopeViews, managed);
-        });
+        if (!accounts.existsByIdAndEnabledTrue(accountId)) return Optional.empty();
+        Set<AccountAccess.RepairScopeView> scopeViews = scopes.findByAccountId(accountId).stream()
+                .map(scope -> new AccountAccess.RepairScopeView(scope.getAreaId(), scope.getCategoryId()))
+                .collect(Collectors.toSet());
+        Set<UUID> managed = managedAreas.findByAccountId(accountId).stream()
+                .map(ManagedArea::getAreaId).collect(Collectors.toSet());
+        return Optional.of(new AccountAccess(accountId, accounts.findCurrentRoles(accountId), scopeViews, managed));
     }
 
     /** Exclusive locks on stable account rows in UUID order, including disabled rows. */
-    @Transactional
+    @Transactional(propagation = Propagation.MANDATORY)
     public void lockAccountsForUpdate(Collection<UUID> accountIds) {
+        requireWriteTransaction();
         accountIds.stream().filter(java.util.Objects::nonNull).distinct()
                 .sorted(Comparator.comparing(UUID::toString))
                 .forEach(id -> accounts.lockOne(id).orElseThrow(() -> new ApiProblemException(
@@ -78,20 +82,27 @@ public class IdentityService {
     }
 
     /** Shared lock on the singleton policy row; missing row is a server error. */
-    @Transactional
+    @Transactional(propagation = Propagation.MANDATORY)
     public int lockActiveTicketLimitForRead() {
-        return policies.findForShare()
-                .orElseThrow(() -> new IllegalStateException("Repair policy singleton is missing."))
-                .getActiveTicketLimit();
+        requireWriteTransaction();
+        return policies.lockCurrentLimit()
+                .orElseThrow(() -> new IllegalStateException("Repair policy singleton is missing."));
     }
 
     /** Shared locks: area first, then category; both must be enabled. */
-    @Transactional
+    @Transactional(propagation = Propagation.MANDATORY)
     public void lockActiveReferences(UUID areaId, UUID categoryId) {
+        requireWriteTransaction();
         areas.lockActiveArea(areaId).orElseThrow(() -> new ApiProblemException(
                 HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "The area reference is invalid or disabled."));
         categories.lockActiveCategory(categoryId).orElseThrow(() -> new ApiProblemException(
                 HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "The category reference is invalid or disabled."));
+    }
+
+    private static void requireWriteTransaction() {
+        if (TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+            throw new IllegalTransactionStateException("A write transaction is required for row locks.");
+        }
     }
 
     /** Eligible technicians = enabled + TECHNICIAN + exact (area, category) pair. */

@@ -6,10 +6,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -21,6 +22,10 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfAuthenticationStrategy;
+import org.springframework.security.web.authentication.session.ChangeSessionIdAuthenticationStrategy;
+import org.springframework.security.web.authentication.session.CompositeSessionAuthenticationStrategy;
+import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
 import tools.jackson.databind.ObjectMapper;
 import com.fixhere.identity.Account;
 import com.fixhere.identity.AccountPrincipal;
@@ -66,9 +71,16 @@ class SecurityConfig {
     }
 
     @Bean
+    SessionAuthenticationStrategy sessionAuthenticationStrategy(CsrfTokenRepository repository) {
+        return new CompositeSessionAuthenticationStrategy(java.util.List.of(
+                new ChangeSessionIdAuthenticationStrategy(), new CsrfAuthenticationStrategy(repository)));
+    }
+
+    @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectMapper mapper,
                                             SecurityContextRepository contextRepository,
-                                            CsrfTokenRepository csrfRepository) throws Exception {
+                                            CsrfTokenRepository csrfRepository,
+                                            AccountRepository accounts) throws Exception {
         return http
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/v1/system/status", "/api/v1/openapi", "/api/v1/openapi/**",
@@ -77,7 +89,15 @@ class SecurityConfig {
                         .permitAll()
                         // All business APIs (A identity/locations/files + B reporting) require a session.
                         // A single /api/v1/** rule covers every module and cannot be bypassed by a new path.
-                        .requestMatchers("/api/v1/**").authenticated()
+                        .requestMatchers("/api/v1/**").access((authentication, context) -> {
+                            var current = authentication.get();
+                            if (!current.isAuthenticated()
+                                    || !(current.getPrincipal() instanceof AccountPrincipal principal)
+                                    || !accounts.existsByIdAndEnabledTrue(principal.getAccountId())) {
+                                throw new InsufficientAuthenticationException("An enabled account is required.");
+                            }
+                            return new AuthorizationDecision(true);
+                        })
                         .anyRequest().denyAll())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
                 .securityContext(context -> context.securityContextRepository(contextRepository))

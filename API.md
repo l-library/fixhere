@@ -9,9 +9,9 @@
 | `GET /api/docs` | 重定向至 `/api/swagger-ui/index.html` |
 | `GET /actuator/health/readiness` | 内部健康检查，包含 PostgreSQL 连通性；Nginx 不对外代理 |
 
-其他路径默认拒绝。A 已实现登录/Session、账号与职责配置、区域/类别/地图标记、在办上限策略及受控文件上传下载；B 已实现报修、查询、评论、关注和 AI 助手。C 的维修流转业务接口尚待接入。生成的 OpenAPI 是已实现接口结构的依据；列表查询参数见本文末尾。不要将内部方法或拟议用例当成现有接口，实现时须与生成文档核对，避免维护两套不一致的规格。
+基础设施以外的 `/api/v1/**` 请求要求有效账号的 Session，其他路径默认拒绝。A 已实现登录/Session、账号与职责配置、区域/类别/地图标记、在办上限策略及受控文件上传下载；B 已实现报修、查询、评论、关注和 AI 助手。C 的维修流转业务接口尚待接入。生成的 OpenAPI 是已实现接口结构的依据；列表查询参数见本文末尾。不要将内部方法或拟议用例当成现有接口，实现时须与生成文档核对，避免维护两套不一致的规格。
 
-A 已开放（均相对 `/api/v1`）：`GET /auth/csrf`、`POST /auth/login`、`POST /auth/logout`、`GET /auth/me`、`GET/PUT /system/repair-policy`、`GET/POST /accounts`、`PUT /accounts/{id}/enabled`、`PUT /accounts/{id}/duties`、`GET/POST /areas`、`PUT /areas/{id}`、`GET/POST /categories`、`PUT /categories/{id}`、`GET/POST /map`、`GET /markers`、`PUT /areas/{id}/marker`、`POST /files`、`GET /files/{id}`。写操作要求 Session 与 CSRF；账号配置、区域/类别/地图写入要求系统管理职责。
+A 已开放（均相对 `/api/v1`）：`GET /auth/csrf`、`POST /auth/login`、`POST /auth/logout`、`GET /auth/me`、`GET/PUT /system/repair-policy`、`GET/POST /accounts`、`PUT /accounts/{id}/enabled`、`PUT /accounts/{id}/duties`、`GET/POST /areas`、`PUT /areas/{id}`、`GET/POST /categories`、`PUT /categories/{id}`、`GET/POST /map`、`GET /markers`、`PUT /areas/{id}/marker`、`POST /files`、`GET /files/{id}`。写操作要求 Session 与 CSRF；账号配置、区域/类别/地图写入要求系统管理职责。登录会轮换 Session ID 并清除旧 CSRF，退出会使 Session 失效；登录/退出后重新获取 CSRF。停用账号的旧 Session 也会被拒绝。图片上传按实际内容识别 JPEG/PNG/WebP，先检查像素上限再解码；损坏内容返回 400 `VALIDATION_FAILED`。
 
 状态响应示例：
 
@@ -21,7 +21,7 @@ A 已开放（均相对 `/api/v1`）：`GET /auth/csrf`、`POST /auth/login`、`
 
 ## 报修工作台
 
-下表路径相对于 `/api/v1`。请求使用同源 Session。登录后先调用 `GET /reports/csrf` 获取 `headerName` 和 `token`，按返回的头名称在每个 POST、PUT、DELETE 中发送令牌。目录未接入时业务请求返回 503 `DIRECTORY_UNAVAILABLE`。
+下表路径相对于 `/api/v1`。请求使用同源 Session。登录后先调用 `GET /reports/csrf` 获取 `headerName` 和 `token`，按返回的头名称在每个 POST、PUT、DELETE 中发送令牌。真实账号与校园目录已通过 `IdentityReportDirectory` 接通；职责与范围从当前数据库读取，不信任登录时的授权快照。`GET /auth/csrf` 同样提供兼容令牌。
 
 | 请求 | 结果与限制 |
 | --- | --- |
@@ -33,7 +33,7 @@ A 已开放（均相对 `/api/v1`）：`GET /auth/csrf`、`POST /auth/login`、`
 | `PUT /tickets/{id}/follow`、`DELETE /tickets/{id}/follow` | 关注与取消关注均可重复执行，成功返回 204，不改变工单版本。 |
 | `GET /ticket-summaries`、`GET /ticket-summaries/{id}` | 有效账号可读脱敏摘要。列表加 `following=true` 只看本人关注，默认显示全部。 |
 
-列表、详情和摘要补充 `areaName` 和 `categoryName`。详情返回 `canComment`，评论返回 `mine`，摘要返回 `following`。摘要的 `safeSummary` 目前为 null。标题限 100 字，位置 300 字，原始描述、正式描述与评论各 5000 字。受控附件接入前请省略 `attachmentIds` 或传空数组。非空附件列表、写入服务端专属字段及无效引用返回 400 `VALIDATION_FAILED`。
+列表、详情和摘要补充 `areaName` 和 `categoryName`。详情返回 `canComment`，评论返回 `mine`，摘要返回 `following`。摘要的 `safeSummary` 目前为 null。标题限 100 字，位置 300 字，原始描述、正式描述与评论各 5000 字。工单附件绑定接入前请省略 `attachmentIds` 或传空数组。非空附件列表、写入服务端专属字段及无效引用返回 400 `VALIDATION_FAILED`。
 
 暂按同一区域未关闭工单查重，先按地点、故障特征及时间排序，最多发送 20 份候选摘要。模型只能引用本次请求的候选及类别下标。查重结果可能遗漏或误报，不能拦截提交。候选摘要不含他人工单原文。当前输入和区域说明采用规则脱敏，仍请避免填写个人信息。
 
