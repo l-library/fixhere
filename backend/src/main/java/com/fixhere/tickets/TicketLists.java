@@ -34,7 +34,11 @@ class TicketLists {
     }
 
     ReportPage<TicketListItem> mine(Reporter viewer, MultiValueMap<String, String> query) {
-        return page(viewer, query, false, COLUMNS + ", t.title, t.assignee_id, t.version", (rs, row) -> {
+        return business(viewer, query, "mine");
+    }
+
+    ReportPage<TicketListItem> business(Reporter viewer, MultiValueMap<String, String> query, String view) {
+        return page(viewer, query, view, COLUMNS + ", t.title, t.assignee_id, t.version", (rs, row) -> {
             UUID area = rs.getObject("area_id", UUID.class), category = rs.getObject("category_id", UUID.class);
             return new TicketListItem(rs.getObject("id", UUID.class), rs.getString("title"), area, category,
                     TicketStatus.valueOf(rs.getString("status")), TicketPriority.valueOf(rs.getString("priority")),
@@ -45,7 +49,7 @@ class TicketLists {
     }
 
     ReportPage<Summary> summaries(Reporter viewer, MultiValueMap<String, String> query) {
-        return page(viewer, query, true, COLUMNS + ", f.ticket_id is not null as following", (rs, row) -> {
+        return page(viewer, query, "summaries", COLUMNS + ", f.ticket_id is not null as following", (rs, row) -> {
             UUID area = rs.getObject("area_id", UUID.class), category = rs.getObject("category_id", UUID.class);
             return new Summary(rs.getObject("id", UUID.class), area, category,
                     TicketStatus.valueOf(rs.getString("status")), TicketPriority.valueOf(rs.getString("priority")),
@@ -54,8 +58,9 @@ class TicketLists {
         });
     }
 
-    private <T> ReportPage<T> page(Reporter viewer, MultiValueMap<String, String> query, boolean summaries,
+    private <T> ReportPage<T> page(Reporter viewer, MultiValueMap<String, String> query, String view,
                                    String columns, RowMapper<T> mapper) {
+        boolean summaries = view.equals("summaries");
         for (var key : query.keySet()) {
             if (!FILTERS.contains(key) && !(summaries && key.equals("following"))) throw invalid("query");
             if (!key.equals("sort") && query.get(key).size() > 1) throw invalid(key);
@@ -74,7 +79,31 @@ class TicketLists {
             };
             from.append(join).append("fixhere.ticket_follow f on f.ticket_id=t.id and f.account_id=:viewer where true");
         } else {
-            from.append(" where t.reporter_id=:viewer");
+            from.append(" where ");
+            switch (view) {
+                case "mine" -> from.append("t.reporter_id=:viewer");
+                case "assigned" -> from.append("t.assignee_id=:viewer");
+                case "managed" -> {
+                    if (viewer.managedAreaIds().isEmpty()) from.append("false");
+                    else {
+                        from.append("t.area_id in (:managedAreas)");
+                        values.put("managedAreas", viewer.managedAreaIds());
+                    }
+                }
+                case "pool" -> {
+                    from.append("t.status='UNCLAIMED' and exists(select 1 from fixhere.area a where a.id=t.area_id and a.enabled)")
+                            .append(" and exists(select 1 from fixhere.repair_category c where c.id=t.category_id and c.enabled) and (false");
+                    int i = 0;
+                    for (var scope : viewer.repairScopes()) {
+                        from.append(" or (t.area_id=:scopeArea").append(i).append(" and t.category_id=:scopeCategory").append(i).append(")");
+                        values.put("scopeArea" + i, scope.areaId());
+                        values.put("scopeCategory" + i, scope.categoryId());
+                        i++;
+                    }
+                    from.append(")");
+                }
+                default -> throw new IllegalArgumentException("Unknown business list.");
+            }
         }
 
         filter(query, from, values, "status", "t.status", v -> TicketStatus.valueOf(v).name());

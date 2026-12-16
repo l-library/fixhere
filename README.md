@@ -2,7 +2,7 @@
 
 校园设施故障定位与协同维修系统 · [CST3492 Assignment B](docs/AY202627S1-CST3492-Assignment-B.md) · [GitHub 仓库](https://github.com/l-library/fixhere)
 
-**当前是可运行的工程骨架，已集成 A 的账号/位置/文件能力与 B 的报修工作台。** A 提供状态接口、Session 登录与 CSRF、账号与配对范围授权、区域/类别/地图标记、受控上传下载；B 提供报修工作台：登录后可在 `/reports` 新建报修，查看自己的工单、补充说明、浏览脱敏摘要、关注和取消关注，AI 建议可选。已具备安全与错误处理、OpenAPI、数据库迁移及回归测试；C 的维修流转业务接口尚待接入。目标需求见 [SRS 0.3](docs/SRS.md)，[原项目方案](docs/项目方案.md)保留为背景。
+**已集成 A 的账号/位置/文件能力、B 的报修工作台与 C 的文字维修闭环；尚非完整需求交付。** A 提供状态接口、Session 登录与 CSRF、账号与配对范围授权、区域/类别/地图标记、受控上传下载；B 提供报修工作台：登录后可在 `/reports` 新建报修，查看自己的工单、补充说明、浏览脱敏摘要、关注和取消关注，AI 建议可选。已具备安全与错误处理、OpenAPI、数据库迁移及回归测试；C 已提供文字维修闭环：维修池、指派/转派、结果提交、验收/退回、优先级与历史，入口 `/maintenance/pool`。目标需求见 [SRS 0.3](docs/SRS.md)，[原项目方案](docs/项目方案.md)保留为背景。
 
 [独立演示](#成员-b-独立演示) · [接口示例](API.md#报修工作台) · [Issue #3](https://github.com/l-library/fixhere/issues/3) · [PR #4](https://github.com/l-library/fixhere/pull/4)
 
@@ -18,9 +18,16 @@
 浏览器 → Vite（开发）或 Nginx（Compose）→ /api → Spring MVC → PostgreSQL
 ```
 
-- `backend/`：`system` 状态接口与 `config` 基础设施；`identity` 提供 Session 登录、账号/职责/配对范围授权和在办上限策略，`locations` 提供区域、类别、地图与标记，`files` 提供受控上传下载；`tickets` 提供共享工单、报修查询、评论/关注及内部流转，`ai` 建议服务。V3 增加评论/关注与查重索引，V4 增加 A 的身份/位置/文件表；创建工单与提交事件在同一事务写入。业务按职责逐步增加，使用 Controller → Service → Repository。
-- `frontend/`：中文页面，通过 fetch 请求真实后端；`features/identity` 与 `features/locations` 为 A 的登录与配置界面，`features/reporting` 为 B 的报修工作台，`/reports` 下提供新建报修、我的工单、工单摘要和我的关注。不展示伪造业务数据。
+- `backend/`：`system` 状态接口与 `config` 基础设施；`identity` 提供 Session 登录、账号/职责/配对范围授权和在办上限策略，`locations` 提供区域、类别、地图与标记，`files` 提供受控上传下载；`tickets` 提供共享工单、报修查询、评论/关注及授权流转事务，`ai` 建议服务。V3 增加评论/关注与查重索引，V4 增加 A 的身份/位置/文件表；创建工单与提交事件在同一事务写入。业务按职责逐步增加，使用 Controller → Service → Repository。
+- `frontend/`：中文页面，通过 fetch 请求真实后端；`features/identity` 与 `features/locations` 为 A 的登录与配置界面，`features/maintenance` 为 C 的维修与验收工作台，`features/reporting` 为 B 的报修工作台，`/reports` 下提供新建报修、我的工单、工单摘要和我的关注。不展示伪造业务数据。
 - `compose.yaml`：数据库和上传卷持久化；后端不暴露宿主机端口。
+
+## 文字维修闭环
+
+- 维修人员进入 `/maintenance/pool` 领取，或在 `/maintenance/assigned` 提交维修说明；区域管理员在 `/maintenance/managed` 指派/转派及调整优先级。报修人在自己的工单详情点击“维修进度与验收”，通过或说明原因退回；每轮结果与事件独立保留。
+- 领取、指派/转派共用真实在办计数，计入处理中和待验收。按配置 → 有序账号 → 区域 → 类别 → 工单行锁协调，锁后重验范围、引用、版本和上限；结果提交人不能自验收，系统管理职责不自动获得工单权限。
+- 仅支持文字，不静默丢弃附件；非空附件列表仍返回 400。AI 不参与维修状态流转。超时提醒、附件绑定与受控业务附件下载不在这次闭环内。
+- [Issue #6](https://github.com/l-library/fixhere/issues/6) · [实现判断与验证](docs/ai4se/C-IMP-004-text-repair-workflow.md) · [桌面截图](docs/ai4se/evidence/c-text-workflow-desktop.png) · [手机截图](docs/ai4se/evidence/c-text-workflow-mobile.png)；自动测试不替代人工验收。截图来自隔离库的真实 A/B/C 浏览器测试，使用虚构账号与工单，不调用 AI。
 
 ## 报修联调
 

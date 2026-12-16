@@ -79,6 +79,14 @@ public class TicketEvent {
         this.reason = reason;
     }
 
+    static TicketEvent priorityChanged(Ticket ticket, UUID actorId, TicketPriority priority, String reason) {
+        TicketEvent event = new TicketEvent(ticket, TicketEventType.PRIORITY_CHANGED, actorId,
+                ticket.getStatus(), ticket.getAssigneeId(), null, reason);
+        event.previousPriority = ticket.getPriority();
+        event.priority = priority;
+        return event;
+    }
+
     public static TicketEvent submitted(Ticket ticket) {
         if (ticket.getStatus() != TicketStatus.UNCLAIMED) {
             throw new IllegalStateException("Submission event requires an unclaimed ticket.");

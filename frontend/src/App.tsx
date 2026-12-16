@@ -9,6 +9,7 @@ import { LocationAdminPage } from './features/locations/LocationAdminPage';
 import { FoundationPage } from './FoundationPage';
 
 const ReportPage = lazy(() => import('./features/reporting/ReportPage'));
+const MaintenancePage = lazy(() => import('./features/maintenance/MaintenancePage'));
 
 function AdminRoute({ children }: { children: React.ReactNode }) {
   const { me, loading } = useAuth();
@@ -27,6 +28,7 @@ function AppRoutes() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/admin/accounts" element={<AdminRoute><AccountAdminPage /></AdminRoute>} />
       <Route path="/admin/locations" element={<AdminRoute><LocationAdminPage /></AdminRoute>} />
+      <Route path="/maintenance/*" element={<Suspense fallback={<main role="status">正在打开维修工作台…</main>}><MaintenancePage /></Suspense>} />
       <Route path="/reports/*" element={<Suspense fallback={<main className="report-main" role="status">正在打开报修工作台…</main>}><ReportPage /></Suspense>} />
       <Route path="*" element={<main className="page"><Typography.Title>页面不存在</Typography.Title><Link to="/">返回首页</Link></main>} />
     </Routes>

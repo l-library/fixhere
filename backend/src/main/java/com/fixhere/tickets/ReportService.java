@@ -97,9 +97,7 @@ class ReportService {
     }
 
     private Ticket readable(UUID id, Reporter viewer) {
-        var ticket = ticket(id);
-        if (!views.canRead(ticket, viewer)) throw ReportFailure.missing();
-        return ticket;
+        return views.requireReadable(ticket(id), viewer);
     }
 
     @Transactional(readOnly = true)
@@ -130,7 +128,7 @@ class ReportService {
     public Comment comment(Authentication session, UUID id, NewComment input) {
         var viewer = writer(session);
         var ticket = entities.find(Ticket.class, id, LockModeType.PESSIMISTIC_READ);
-        if (ticket == null || !views.canRead(ticket, viewer)) throw ReportFailure.missing();
+        views.requireReadable(ticket, viewer);
         if (!views.canComment(ticket, viewer)) {
             throw new ReportFailure(HttpStatus.FORBIDDEN, "ACCESS_DENIED");
         }

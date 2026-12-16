@@ -31,15 +31,13 @@ public class IdentityReportDirectory implements ReportDirectory {
                             rs.getString("background"))).list();
             var categories = jdbc.sql("select id, name from fixhere.repair_category where enabled order by name, id")
                     .query((rs, row) -> new Category(rs.getObject("id", UUID.class), rs.getString("name"))).list();
-            var areaIds = areas.stream().map(Area::id).collect(Collectors.toSet());
-            var categoryIds = categories.stream().map(Category::id).collect(Collectors.toSet());
+            // Inactive references freeze workflows, not history or non-workflow permissions.
             Set<RepairScope> scopes = access.roles().contains(Role.TECHNICIAN)
                     ? access.repairScopes().stream()
-                        .filter(scope -> areaIds.contains(scope.areaId()) && categoryIds.contains(scope.categoryId()))
                         .map(scope -> new RepairScope(scope.areaId(), scope.categoryId())).collect(Collectors.toSet())
                     : Set.of();
             Set<UUID> managed = access.roles().contains(Role.AREA_ADMIN)
-                    ? access.managedAreaIds().stream().filter(areaIds::contains).collect(Collectors.toSet()) : Set.of();
+                    ? access.managedAreaIds() : Set.of();
             return new Reporter(access.accountId(), areas, categories, scopes, managed);
         });
     }

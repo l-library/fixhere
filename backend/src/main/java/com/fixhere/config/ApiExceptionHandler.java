@@ -54,6 +54,24 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler({org.springframework.dao.PessimisticLockingFailureException.class,
+            jakarta.persistence.PessimisticLockException.class, jakarta.persistence.LockTimeoutException.class})
+    ProblemDetail handleLockConflict(Exception exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+                "Another operation is holding the required locks. Refresh before retrying.");
+        problem.setProperty("code", "TICKET_LOCK_CONFLICT");
+        return problem;
+    }
+
+    @ExceptionHandler({org.springframework.dao.OptimisticLockingFailureException.class,
+            jakarta.persistence.OptimisticLockException.class})
+    ProblemDetail handleVersionConflict(Exception exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+                "The ticket changed. Refresh before retrying.");
+        problem.setProperty("code", "STALE_TICKET_VERSION");
+        return problem;
+    }
+
     @ExceptionHandler(Exception.class)
     ProblemDetail handleUnexpectedException(Exception exception) {
         LOG.error("Unhandled request failure of type {}", exception.getClass().getName());
