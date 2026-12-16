@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Card, Form, Input, Select, Space, Table, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Form, Input, InputNumber, Select, Space, Table, Tag, Typography } from 'antd';
 import { identityApi, type AccountSummary, type Role } from './api';
 import { listAreas, listCategories } from '../locations/api';
 
@@ -24,17 +24,19 @@ export function AccountAdminPage() {
   const [notice, setNotice] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [form] = Form.useForm<AccountForm>();
+  const [policyForm] = Form.useForm<{ activeTicketLimit: number }>();
 
   const load = async () => {
     setBusy(true);
     setError(undefined);
     try {
-      const [accountList, areaList, categoryList] = await Promise.all([
-        identityApi.listAccounts(), listAreas(), listCategories(),
+      const [accountList, areaList, categoryList, policy] = await Promise.all([
+        identityApi.listAccounts(), listAreas(), listCategories(), identityApi.getPolicy(),
       ]);
       setAccounts(accountList);
       setAreas(areaList);
       setCategories(categoryList);
+      policyForm.setFieldsValue(policy);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : '加载失败');
     } finally {
@@ -96,6 +98,20 @@ export function AccountAdminPage() {
       await load();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : '操作失败');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function savePolicy({ activeTicketLimit }: { activeTicketLimit: number }) {
+    setBusy(true);
+    setError(undefined);
+    setNotice(undefined);
+    try {
+      policyForm.setFieldsValue(await identityApi.setPolicy(activeTicketLimit));
+      setNotice('在办数量上限已保存');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : '保存失败');
     } finally {
       setBusy(false);
     }
@@ -173,6 +189,18 @@ export function AccountAdminPage() {
                 ),
               },
             ]} />
+        </Card>
+        <Card title="维修策略" className="wide-card">
+          <Typography.Paragraph>统一计入处理中和待验收工单。调低上限不会撤回已有任务。</Typography.Paragraph>
+          <Form form={policyForm} layout="vertical" onFinish={savePolicy} disabled={busy} aria-label="维修策略">
+            <Form.Item name="activeTicketLimit" label="维修人员在办数量上限" rules={[
+              { required: true, message: '请输入在办数量上限' },
+              { type: 'integer', min: 1, message: '上限必须为正整数' },
+            ]}>
+              <InputNumber />
+            </Form.Item>
+            <Button type="primary" htmlType="submit" loading={busy}>保存上限</Button>
+          </Form>
         </Card>
       </main>
     </>
