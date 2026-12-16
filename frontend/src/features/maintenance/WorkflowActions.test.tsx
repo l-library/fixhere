@@ -7,7 +7,7 @@ import { WorkflowActions } from './WorkflowActions';
 import { maintenance, type State } from './api';
 
 vi.mock('./api', () => ({ maintenance: {
-  claim: vi.fn(), assign: vi.fn(), repair: vi.fn(), accept: vi.fn(), priority: vi.fn(), candidates: vi.fn(),
+  claim: vi.fn(), assign: vi.fn(), repair: vi.fn(), upload: vi.fn(), accept: vi.fn(), priority: vi.fn(), candidates: vi.fn(),
 } }));
 const ticket: TicketDetail = {
   id: 'ticket', reporterId: 'reporter', areaId: 'area', areaName: '测试区域', categoryId: 'category', categoryName: '照明',
@@ -53,6 +53,30 @@ describe('维修操作', () => {
     expect(screen.getByLabelText('维修说明')).toHaveValue('已检查电路，尚未发送成功');
     expect(maintenance.repair).toHaveBeenCalledExactlyOnceWith('ticket', 7, '已检查电路，尚未发送成功');
     expect(saved).not.toHaveBeenCalled();
+  });
+  it('uploads repair images before submitting their ids and keeps text recoverable on upload failure', async () => {
+    vi.mocked(maintenance.upload).mockResolvedValue([{ id: 'file-1', originalName: '现场.png', mediaType: 'image/png', sizeBytes: 4 }]);
+    vi.mocked(maintenance.repair).mockResolvedValue(savedState);
+    const saved = vi.fn();
+    render(<WorkflowActions ticket={{ ...ticket, assigneeId: me.id, status: 'IN_PROGRESS' }} me={me} active onSaved={saved} />);
+    fireEvent.change(screen.getByLabelText('维修说明'), { target: { value: '带图修复说明' } });
+    const file = new File(['png'], '现场.png', { type: 'image/png' });
+    fireEvent.change(screen.getByLabelText('维修图片（可选，最多 5 张）'), { target: { files: [file] } });
+    fireEvent.click(screen.getByRole('button', { name: /提交维修结果/ }));
+    await waitFor(() => expect(saved).toHaveBeenCalledOnce());
+    expect(maintenance.upload).toHaveBeenCalledExactlyOnceWith([file]);
+    expect(maintenance.repair).toHaveBeenCalledExactlyOnceWith('ticket', 7, '带图修复说明', ['file-1']);
+    await waitFor(() => expect(screen.getByRole('button', { name: /提交维修结果/ })).toBeEnabled());
+
+    vi.mocked(maintenance.upload).mockRejectedValueOnce(new ReportError(413, 'PAYLOAD_TOO_LARGE', '图片过大'));
+    vi.mocked(maintenance.repair).mockClear();
+    fireEvent.change(screen.getByLabelText('维修图片（可选，最多 5 张）'), { target: { files: [file] } });
+    fireEvent.click(screen.getByRole('button', { name: /提交维修结果/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('图片过大');
+    expect(screen.getByLabelText('维修说明')).toHaveValue('带图修复说明');
+    fireEvent.click(screen.getByRole('button', { name: '清除图片' }));
+    fireEvent.click(screen.getByRole('button', { name: /提交维修结果/ }));
+    await waitFor(() => expect(maintenance.repair).toHaveBeenCalledExactlyOnceWith('ticket', 7, '带图修复说明'));
   });
   it('requires administrator basis and sends the current pending result and version', async () => {
     vi.mocked(maintenance.accept).mockResolvedValue(savedState);

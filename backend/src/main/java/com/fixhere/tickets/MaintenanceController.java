@@ -5,8 +5,13 @@ import static com.fixhere.tickets.ReportDtos.*;
 import com.fixhere.identity.TechnicianOption;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.*;
 
@@ -42,6 +47,16 @@ class MaintenanceController {
     @GetMapping("/{id}/repair-results")
     ReportPage<Result> results(@PathVariable UUID id, @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) { return service.results(id, page, size); }
+    @GetMapping("/{id}/attachments/{fileId}")
+    ResponseEntity<byte[]> attachment(@PathVariable UUID id, @PathVariable UUID fileId) {
+        var file = service.downloadAttachment(id, fileId);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(file.mediaType()))
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                        .filename(file.originalName(), StandardCharsets.UTF_8).build().toString())
+                .header("X-Content-Type-Options", "nosniff")
+                .body(file.bytes());
+    }
     @GetMapping("/{id}/events")
     ReportPage<Event> events(@PathVariable UUID id, @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) { return service.events(id, page, size); }

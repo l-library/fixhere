@@ -13,7 +13,7 @@ final class MaintenanceDtos {
     record Assignment(@NotNull UUID assigneeId, @NotBlank @Size(max = 1000) @Pattern(regexp = TEXT) String reason,
                       @NotNull @PositiveOrZero Long expectedVersion) implements ReportDtos.WriteRequest {}
     record Repair(@NotBlank @Size(max = 5000) @Pattern(regexp = TEXT) String description,
-                  @NotNull @PositiveOrZero Long expectedVersion, @Size(max = 0) List<UUID> attachmentIds)
+                  @NotNull @PositiveOrZero Long expectedVersion, List<UUID> attachmentIds)
             implements ReportDtos.WriteRequest {}
     enum Decision { ACCEPT, REJECT }
     record Acceptance(@NotNull UUID repairResultId, @NotNull Decision decision,

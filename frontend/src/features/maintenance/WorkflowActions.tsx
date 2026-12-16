@@ -11,6 +11,9 @@ export function WorkflowActions({ ticket, me, active, onSaved }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [description, setDescription] = useState('');
+  const [attachments, setAttachments] = useState<File[]>([]);
+  const [uploadedIds, setUploadedIds] = useState<string[] | null>(null);
+  const [fileInputKey, setFileInputKey] = useState(0);
   const [assignmentReason, setAssignmentReason] = useState('');
   const [assignee, setAssignee] = useState('');
   const [candidatePage, setCandidatePage] = useState(0);
@@ -26,6 +29,13 @@ export function WorkflowActions({ ticket, me, active, onSaved }: {
   const reasonRequired = decision === 'REJECT' || ticket.reporterId !== me.id;
   const candidates = useCallback((signal: AbortSignal) => maintenance.candidates(ticket.areaId, ticket.categoryId, candidatePage, signal),
     [ticket.areaId, ticket.categoryId, candidatePage]);
+
+  function attachmentProblem(files: File[]) {
+    if (files.length > 5) return '最多选择 5 张图片。';
+    if (files.some(file => file.size > 50 * 1024 * 1024)) return '单张图片不能超过 50 MiB。';
+    if (files.reduce((total, file) => total + file.size, 0) > 100 * 1024 * 1024) return '图片合计不能超过 100 MiB。';
+    return '';
+  }
 
   async function run(event: FormEvent<HTMLFormElement>, operation: () => Promise<State>) {
     event.preventDefault();
@@ -67,11 +77,32 @@ export function WorkflowActions({ ticket, me, active, onSaved }: {
         <p>候选资格不保证剩余名额，提交时统一检查在办上限。</p>
         <Button htmlType="submit" loading={busy} disabled={!assignee || !assignmentReason.trim()}>确认{ticket.status === 'UNCLAIMED' ? '指派' : '转派'}</Button>
       </form>}
-      {active && qualified && ticket.assigneeId === me.id && ticket.status === 'IN_PROGRESS' && <form onSubmit={event =>
-        run(event, () => maintenance.repair(ticket.id, ticket.version, description))}>
+      {active && qualified && ticket.assigneeId === me.id && ticket.status === 'IN_PROGRESS' && <form onSubmit={event => {
+        event.preventDefault();
+        const problem = attachmentProblem(attachments);
+        if (problem) { setError(problem); return; }
+        run(event, async () => {
+          let ids = uploadedIds;
+          if (attachments.length && !ids) {
+            ids = (await maintenance.upload(attachments)).map(file => file.id);
+            setUploadedIds(ids);
+          }
+          return ids?.length
+            ? maintenance.repair(ticket.id, ticket.version, description, ids)
+            : maintenance.repair(ticket.id, ticket.version, description);
+        });
+      }}>
         <label htmlFor="work-repair">维修说明</label>
         <textarea id="work-repair" required rows={4} maxLength={5000} value={description} onChange={event => setDescription(event.target.value)} />
-        <p>本轮仅支持文字。提交后生成独立结果，等待报修人或本区域管理员验收。</p>
+        <label htmlFor="work-repair-files">维修图片（可选，最多 5 张）</label>
+        <input key={fileInputKey} id="work-repair-files" type="file" accept="image/jpeg,image/png,image/webp" multiple
+          onChange={event => { setAttachments(Array.from(event.target.files ?? [])); setUploadedIds(null); }} />
+        <p>每张不超过 50 MiB，合计不超过 100 MiB。图片可选；上传失败时文字会保留，可清除图片后仅提交文字。</p>
+        {attachments.length > 0 && <div>
+          <p>已选择：{attachments.map(file => file.name).join('、')}</p>
+          <Button onClick={() => { setAttachments([]); setUploadedIds(null); setFileInputKey(key => key + 1); }}>清除图片</Button>
+        </div>}
+        <p>提交后生成独立结果，等待报修人或本区域管理员验收。</p>
         <Button type="primary" htmlType="submit" loading={busy} disabled={!description.trim()}>提交维修结果</Button>
       </form>}
       {selfResult && <p>不能验收或退回自己提交的维修结果，请由其他有权限的人员处理。</p>}
