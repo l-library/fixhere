@@ -1,0 +1,24 @@
+{"model": "DeepSeek-V4.1-Flash", "date": "2026-12-16T17:20:52+08:00", "commit": "1a459d76b2e2c6762fc004c6347ec609f99c5bec", "source_sha256": "fe7b0ca7e4afd2b454d00972cedb0c1ee292b7999ffbb1a89cebce7bb8bc48f0", "samples_sha256": "b705ab3abfe69aa11583a0f1d0be4a13f89cc4bdef173a271c285c4a8e15079b", "labels_csv_sha256": "142ea1a282411ef286868fc192eebc92715abf4fddc0690c56ff954dc5b622d0", "requested_timeout_seconds": 60, "attempts": [{"file": "report-duplicates-2026-12-16-r2-probe.jsonl", "sha256": "61c46fd4b1c82d429f165b3d9db14218ed3dbbe0d33276ff8b796fafbed2c072", "started": "2026-12-16T17:19:42+08:00", "timeout_seconds": 25, "count": 1, "included": false}, {"file": "report-duplicates-2026-12-16-r2-probe60.jsonl", "sha256": "1099bf4ed8776f8f2e3d39718d0ecbed6e9f67e64d8772ab7446e15746b43135", "started": "2026-12-16T17:20:52+08:00", "timeout_seconds": 60, "count": 1, "included": true}, {"file": "report-duplicates-2026-12-16-r2-batch.jsonl", "sha256": "3250d9b7682c8c2bff5b917b24d501f7500bf5bb0878f049a58ee57ad86f2a44", "started": "2026-12-16T17:22:13+08:00", "timeout_seconds": 60, "count": 22, "included": true}]}
+{"status":"MATCH","id":"D001"}
+{"status":"NO_MATCH","id":"D002"}
+{"status":"MATCH","id":"D003"}
+{"status":"MATCH","id":"D004"}
+{"status":"NO_MATCH","id":"D005"}
+{"status":"TIMEOUT","id":"D006"}
+{"status":"MATCH","id":"D007"}
+{"status":"TIMEOUT","id":"D008"}
+{"status":"NO_MATCH","id":"D009"}
+{"status":"MATCH","id":"D010"}
+{"status":"NO_MATCH","id":"D011"}
+{"status":"MATCH","id":"D012"}
+{"status":"MATCH","id":"D013"}
+{"status":"MATCH","id":"D014"}
+{"status":"MATCH","id":"D015"}
+{"status":"MATCH","id":"D016"}
+{"status":"TIMEOUT","id":"D017"}
+{"status":"MATCH","id":"D018"}
+{"status":"NO_MATCH","id":"D020"}
+{"status":"NO_MATCH","id":"D021"}
+{"status":"NO_MATCH","id":"D022"}
+{"status":"NO_MATCH","id":"D023"}
+{"status":"NO_MATCH","id":"D024"}

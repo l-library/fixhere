@@ -1,0 +1,24 @@
+{"model": "DeepSeek-V4.1-Flash", "date": "2026-12-16T17:58:14+08:00", "commit": "1a459d76b2e2c6762fc004c6347ec609f99c5bec", "source_sha256": "b0ee331dff2734832008d8fe9210fd99c31e5d67280a2ae4852776be1dbb06fe", "samples_sha256": "b705ab3abfe69aa11583a0f1d0be4a13f89cc4bdef173a271c285c4a8e15079b", "labels_csv_sha256": "142ea1a282411ef286868fc192eebc92715abf4fddc0690c56ff954dc5b622d0", "requested_timeout_seconds": 60, "attempts": [{"file": "report-duplicates-2026-12-16-r3-probe.jsonl", "started": "2026-12-16T17:58:14+08:00", "sha256": "0a64c56af4861391f3f13166f9e2a5fc707082eac629512b8564fcc92e3d4b29", "timeout_seconds": 60, "count": 1}, {"file": "report-duplicates-2026-12-16-r3-batch.jsonl", "started": "2026-12-16T17:58:54+08:00", "sha256": "a051f107414530bcebab4e15828a5ed1c33cdafb0da64c7bb10909f4eb5ecf75", "timeout_seconds": 60, "count": 22}, {"file": "report-duplicates-2026-12-16-r3-retry.jsonl", "started": "2026-12-16T18:03:25+08:00", "sha256": "7f033f62ec299b55b65dbba49dd8e6fa46e58563b6857b163f024d3067742653", "timeout_seconds": 60, "count": 1, "replaces_timeout_for": "D017"}]}
+{"id":"D001","status":"MATCH"}
+{"id":"D002","status":"NO_MATCH"}
+{"id":"D003","status":"NO_MATCH"}
+{"id":"D004","status":"MATCH"}
+{"id":"D005","status":"NO_MATCH"}
+{"id":"D006","status":"MATCH"}
+{"id":"D007","status":"MATCH"}
+{"id":"D008","status":"NO_MATCH"}
+{"id":"D009","status":"NO_MATCH"}
+{"id":"D010","status":"MATCH"}
+{"id":"D011","status":"NO_MATCH"}
+{"id":"D012","status":"MATCH"}
+{"id":"D013","status":"NO_MATCH"}
+{"id":"D014","status":"MATCH"}
+{"id":"D015","status":"NO_MATCH"}
+{"id":"D016","status":"MATCH"}
+{"status":"NO_MATCH","id":"D017"}
+{"id":"D018","status":"NO_MATCH"}
+{"id":"D020","status":"MATCH"}
+{"id":"D021","status":"NO_MATCH"}
+{"id":"D022","status":"NO_MATCH"}
+{"id":"D023","status":"NO_MATCH"}
+{"id":"D024","status":"NO_MATCH"}

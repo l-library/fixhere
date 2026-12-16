@@ -6,7 +6,7 @@
 
 [独立演示](#成员-b-独立演示) · [接口示例](API.md#报修工作台) · [Issue #3](https://github.com/l-library/fixhere/issues/3) · [PR #4](https://github.com/l-library/fixhere/pull/4)
 
-[新建报修](docs/ai4se/evidence/reporting-form.png) · [AI 草稿与查重](docs/ai4se/evidence/reporting-ai.png) · [我的工单](docs/ai4se/evidence/reporting-mine.png) · [详情与沟通](docs/ai4se/evidence/reporting-detail.png)
+[新建报修](docs/ai4se/evidence/reporting-form.png) · [AI 草稿与查重](docs/ai4se/evidence/reporting-ai.png) · [我的工单](docs/ai4se/evidence/reporting-mine.png) · [详情与沟通](docs/ai4se/evidence/reporting-detail.png) · [手机端附件](docs/ai4se/evidence/reporting-photos-mobile.png)
 
 截图由 [Playwright 测试](frontend/e2e/reporting.spec.ts) 使用虚构工单和模拟模型响应生成。
 
@@ -32,13 +32,14 @@
 ## 报修联调
 
 - [ReportDirectory](backend/src/main/java/com/fixhere/tickets/ReportDirectory.java) 已由 A 的 `IdentityReportDirectory` 适配当前有效账号、区域、类别、维修资格配对和管理区域；系统管理职责不自动扩大工单权限。提交在事务内按[协作契约](docs/ac-contract.md)先锁账号并重验身份，再调用 `lockActiveReferences` 依次锁区域和类别。未登录或账号停用返回 401，生产运行使用真实目录，不再因缺少适配器返回 503。独立演示也通过隔离库中的测试账号与目录行复用这一适配器。
-- 保留主分支 [V2](backend/src/main/resources/db/migration/V2__ticket_core.sql) 的工单、维修结果与事件表，[V3](backend/src/main/resources/db/migration/V3__ticket_comments_and_follows.sql) 增加评论、关注及查重索引，[V5](backend/src/main/resources/db/migration/V5__ticket_attachments.sql) 增加共享工单附件绑定表；V4 保留 A 的身份/位置/文件表。文件服务支持 JPEG/PNG/WebP，按实际内容解码并校验像素上限；工单与维修结果按各自权限绑定并读取附件。
+- 保留主分支 [V2](backend/src/main/resources/db/migration/V2__ticket_core.sql) 的工单、维修结果与事件表，[V3](backend/src/main/resources/db/migration/V3__ticket_comments_and_follows.sql) 增加评论、关注及查重索引，[V5](backend/src/main/resources/db/migration/V5__ticket_attachments.sql) 增加共享工单附件绑定表；V4 保留 A 的身份/位置/文件表。文件服务支持 JPEG/PNG/WebP，按实际内容解码并校验像素上限；报修、评论与维修结果按各自权限绑定并读取附件。
+- [Issue #9](https://github.com/l-library/fixhere/issues/9) 的报修和补充说明每次最多可附 5 张 JPEG、PNG 或 WebP，单张最多 50 MiB，每次合计最多 100 MiB。图片只在提交时上传，失败可重试或移除后提交文字。有完整工单权限的账号可按需预览和下载，关注者只能看到脱敏摘要与进度。
 - **从旧评审版升级** 已执行过 `V2__reporting.sql` 的实验库与共享 V2 不兼容。请保留旧库并另用新库或独立 Compose 项目，例如 `docker compose -p fixhere-v3 --profile app up -d --build --wait`。勿删除卷或改写 Flyway 历史。旧演示请在原启动终端按 Ctrl+C，等待端口释放。新版使用独立目录和数据库，不会迁移或覆盖旧演示数据。如编译目录残留旧报修包或迁移，在 `backend` 执行 `./mvnw clean` 后再构建。
 - AI 使用兼容 Chat Completions 的服务。[同济大学信息办](https://nic.tongji.edu.cn/fwzn/kyfw/rgznfwpt.htm)列出了校内服务与可用模型示例。`.env.example` 预填 `https://agi.tongji.edu.cn/v1`、`DeepSeek-V4.1-Flash` 和 25 秒超时，实际可用模型以本人的校内账号为准。密钥 `FIXHERE_AI_API_KEY` 只交给后端。后端仅在地址、模型和密钥全部配置时才调用 AI，缺少其中任一项时仍可手动报修。[API 约定](API.md)说明了查重边界。
 
 ### 成员 B 独立演示
 
-正式账号和校园目录接入前，可在 macOS 或 Linux 上运行[测试入口](backend/src/test/java/com/fixhere/demo/LocalDemo.java)。需要 Java 21、Node 24、Python 3.10+ 及 PostgreSQL 17 命令行工具，先在 `frontend` 下执行 `npm ci`。以下命令在仓库根目录执行。演示现在使用真实 A 表与授权目录；尚未补齐 A 引用的旧实验库不能直接应用 V4，请保留原库，改用新的隔离环境，不要清库或改写迁移历史。
+本地联调可在 macOS 或 Linux 上运行[测试入口](backend/src/test/java/com/fixhere/demo/LocalDemo.java)。需要 Java 21、Node 24、Python 3.10+ 及 PostgreSQL 17 命令行工具，先在 `frontend` 下执行 `npm ci`。以下命令在仓库根目录执行。演示现在使用真实 A 表与授权目录；尚未补齐 A 引用的旧实验库不能直接应用 V4，请保留原库，改用新的隔离环境，不要清库或改写迁移历史。
 
 1. 运行 `python3 scripts/demo.py`，依赖已缓存时可追加 `--offline`。入口使用 Maven 测试类路径，自动创建独立数据库和演示密码，默认完全关闭模型调用。
 2. 打开 [本机登录页](http://127.0.0.1:15173/login)，用户名为 `demo`，随机密码保存在本机 `.demo-v3/login.txt`。只填写虚构报修内容。前端、接口、独立数据库分别在 127.0.0.1 的 15173、18081、55439 端口运行。测试入口将演示账号和地点写入隔离库的真实 A 表，工单保存到 `fixhere_b_demo_v3`；正式应用不自动装载演示数据。
@@ -107,7 +108,7 @@ Set-Location backend
 | `frontend/` | `npx playwright install chromium`、`npm run test:e2e` | 先启动完整 Compose，验证真实链路；改端口时设置 `PLAYWRIGHT_BASE_URL` |
 | 根目录 | `plantuml -tsvg -charset UTF-8 "docs/diagrams/*.puml"` | 修改 PUML 后重新生成 SVG，需 PlantUML / Graphviz |
 
-新增的 `frontend/e2e/identity-reporting.spec.ts` 与 `frontend/e2e/maintenance.spec.ts` 不模拟业务接口，验证真实登录、普通账号报修、维修结果图片上传/下载及旧 Session 拒绝。仅在隔离环境导出 `FIXHERE_BOOTSTRAP_ADMIN_USERNAME` 和 `FIXHERE_BOOTSTRAP_ADMIN_PASSWORD` 后运行；未提供时会明确跳过这些测试。CI 自动生成独立凭据并执行，不调用真实 AI。
+新增的 `frontend/e2e/identity-reporting.spec.ts` 与 `frontend/e2e/maintenance.spec.ts` 不模拟业务接口，验证真实登录、报修和评论图片预览与下载、维修结果图片上传与下载及旧 Session 拒绝。仅在隔离环境导出 `FIXHERE_BOOTSTRAP_ADMIN_USERNAME` 和 `FIXHERE_BOOTSTRAP_ADMIN_PASSWORD` 后运行；未提供时会明确跳过这些测试。CI 自动生成独立凭据并执行，不调用真实 AI。
 
 Windows Maven 命令换成 `.\mvnw.cmd`。Playwright 若提示缺系统库，交由操作者确认安装，不自动提权。
 
@@ -119,7 +120,7 @@ Windows Maven 命令换成 `.\mvnw.cmd`。Playwright 若提示缺系统库，交
 - 工单模型已通过 V4 补齐账号/区域/类别外键。内部流转检查版本、状态、当前处理人/结果、自验收及文本约束，并返回待保存事件，不自行持久化或授权。创建工单与 SUBMITTED 事件须由 B 的业务 Service 同事务保存；C 的共同业务入口仍须先按契约加锁并重验授权、引用与在办上限，再原子保存工单/结果/事件，`version` 不能代替人员级并发控制。
 - A 已提供 `requireCurrentAccountId`、`findEnabledAccess`、`lockAccountsForUpdate`、`lockActiveTicketLimitForRead`、`lockActiveReferences` 与 `findEligibleTechnicians` 内部调用，B/C 须加入同一外层事务，不得新增反向补锁。受控文件绑定与下载须复用上传者/权限判断，不能凭任意 fileId 读取他人文件。
 - V4 的图片解码上限为 4000 万像素，属于 A 的保守实现判断（SRS 第 9 节仍待细化）；已用隔离 PostgreSQL 验证锁后停用/撤权重查、账号锁持有范围及配置共享锁阻止并发降限；C 的分配/验收竞争与结果附件绑定已有隔离集成测试及真实 Compose 浏览器检查，人工验收待完成。
-- 默认配置仅供本地演示；对外部署另行确认 TLS、Cookie Secure 和备份恢复。本地演示记录见 [B-IMP-001](docs/ai4se/B-IMP-001-reporting.md)。Windows、远程 CI、真实 AI、完整恢复流程和查重效果尚未实测。
+- 默认配置仅供本地演示；对外部署另行确认 TLS、Cookie Secure 和备份恢复。本地演示记录见 [B-IMP-001](docs/ai4se/B-IMP-001-reporting.md)。当前分支的远程 CI、Windows 和完整恢复流程仍待核验。[校内查重评估](docs/ai4se/evidence/report-duplicates.md)在同一批 23 组已标注的虚构样本上复测。共同有效的 20 组中，正确率从 15/20（75.0%）变为 20/20（100.0%），纠正 5 组，新增错误 0 组。这些样本参与过调试，结果仅供回归验证。交付状态见[成员 B 交付记录](docs/ai4se/B-DEL-001-reporting.md)。
 
 ## 协作文档
 
