@@ -5,6 +5,7 @@ import {
   setMap, setMarker, updateArea, updateCategory, uploadFiles,
   type Area, type Category, type MapInfo, type Marker,
 } from './api';
+import { ReportHeader } from '../reporting/ReportHeader';
 
 export function LocationAdminPage() {
   const [areas, setAreas] = useState<Area[]>([]);
@@ -12,6 +13,8 @@ export function LocationAdminPage() {
   const [map, setCurrent] = useState<MapInfo | null>(null);
   const [markers, setMarkers] = useState<Marker[]>([]);
   const [areaName, setAreaName] = useState('');
+  const [areaBackground, setAreaBackground] = useState('');
+  const [editingArea, setEditingArea] = useState<Area>();
   const [categoryName, setCategoryName] = useState('');
   const [markerArea, setMarkerArea] = useState<string>();
   const [xRatio, setXRatio] = useState<number | null>(0.5);
@@ -54,7 +57,9 @@ export function LocationAdminPage() {
   }
 
   return (
-    <main className="page">
+    <>
+      <ReportHeader />
+      <main className="page">
       <Typography.Title level={2}>区域、类别与地图配置</Typography.Title>
       {error && <Alert className="form-alert" type="error" title={error} />}
       {areas.length === 0 && (
@@ -64,15 +69,26 @@ export function LocationAdminPage() {
 
       <Card title="服务区域" className="wide-card">
         <Space wrap className="inline-form">
-          <Input aria-label="新区域名称" placeholder="新区域名称" value={areaName}
+          <Input aria-label="区域名称" placeholder="区域名称" value={areaName} maxLength={200} disabled={busy}
             onChange={event => setAreaName(event.target.value)} />
+          <Input.TextArea aria-label="区域背景说明" placeholder="区域背景说明（可选，最多 2000 字）"
+            value={areaBackground} maxLength={2000} disabled={busy}
+            onChange={event => setAreaBackground(event.target.value)} />
           <Button type="primary" disabled={!areaName.trim()} loading={busy}
             onClick={() => void run(async () => {
-              await createArea({ name: areaName.trim() });
+              const data = { name: areaName.trim(), background: areaBackground };
+              if (editingArea) await updateArea(editingArea.id, { ...data, enabled: editingArea.enabled });
+              else await createArea(data);
+              setEditingArea(undefined);
               setAreaName('');
-            })}>添加区域</Button>
+              setAreaBackground('');
+            })}>{editingArea ? '保存区域' : '添加区域'}</Button>
+          {editingArea && <Button disabled={busy} onClick={() => {
+            setEditingArea(undefined); setAreaName(''); setAreaBackground('');
+          }}>取消编辑区域</Button>}
+          {editingArea && <Typography.Text>正在编辑：{editingArea.name}</Typography.Text>}
         </Space>
-        <Table dataSource={areas} rowKey="id" pagination={false} size="small"
+        <Table dataSource={areas} rowKey="id" pagination={false} size="small" scroll={{ x: 650 }}
           columns={[
             { title: '名称', dataIndex: 'name' },
             {
@@ -86,9 +102,15 @@ export function LocationAdminPage() {
             {
               title: '操作', key: 'action',
               render: (_: unknown, area: Area) => (
-                <Button size="small" onClick={() => void run(() => updateArea(area.id, {
-                  name: area.name, background: area.background ?? undefined, enabled: !area.enabled,
-                }))}>{area.enabled ? '停用' : '启用'}</Button>
+                <Space>
+                  <Button size="small" disabled={busy} aria-label={`编辑区域 ${area.name}`} onClick={() => {
+                    setEditingArea(area); setAreaName(area.name); setAreaBackground(area.background ?? '');
+                    setError(undefined);
+                  }}>编辑区域</Button>
+                  <Button size="small" disabled={busy || !!editingArea} onClick={() => void run(() => updateArea(area.id, {
+                    name: area.name, background: area.background ?? undefined, enabled: !area.enabled,
+                  }))}>{area.enabled ? '停用' : '启用'}</Button>
+                </Space>
               ),
             },
           ]} />
@@ -170,6 +192,7 @@ export function LocationAdminPage() {
             },
           ]} />
       </Card>
-    </main>
+      </main>
+    </>
   );
 }

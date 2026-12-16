@@ -38,7 +38,7 @@ export interface UploadedFile { id: string; originalName: string; mediaType: str
 
 export const listAreas = () => request<Area[]>('/areas');
 export const listCategories = () => request<Category[]>('/categories');
-export const currentMap = () => request<MapInfo | null>('/map');
+export const currentMap = async () => (await request<MapInfo | undefined>('/map')) ?? null;
 export const listMarkers = () => request<Marker[]>('/markers');
 
 export const createArea = (data: { name: string; background?: string; enabled?: boolean }) =>

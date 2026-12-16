@@ -274,6 +274,8 @@ class IdentityReportingIT {
         UUID first = upload(admin);
         UUID second = upload(admin);
         mutate(post("/api/v1/map"), admin, Map.of("fileId", first)).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/map").session(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.fileId").value(first.toString()));
         mutate(put("/api/v1/areas/" + area + "/marker"), admin, Map.of("xRatio", 0.25, "yRatio", 0.75))
                 .andExpect(status().isOk());
         mvc.perform(get("/api/v1/markers").session(reporter)).andExpect(status().isOk())

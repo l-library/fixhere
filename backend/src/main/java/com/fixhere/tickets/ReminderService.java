@@ -43,9 +43,19 @@ class ReminderService {
             manager = "t.area_id in (:managedAreas)";
             values.put("managedAreas", viewer.managedAreaIds());
         }
+        StringBuilder technician = new StringBuilder("(false");
+        int i = 0;
+        for (var scope : viewer.repairScopes()) {
+            technician.append(" or (t.area_id=:scopeArea").append(i)
+                    .append(" and t.category_id=:scopeCategory").append(i).append(")");
+            values.put("scopeArea" + i, scope.areaId());
+            values.put("scopeCategory" + i, scope.categoryId());
+            i++;
+        }
+        technician.append(")");
         String visibility = "("
                 + "(t.status='UNCLAIMED' and " + manager + ") or "
-                + "(t.status='IN_PROGRESS' and (t.assignee_id=:viewer or " + manager + ")) or "
+                + "(t.status='IN_PROGRESS' and ((t.assignee_id=:viewer and " + technician + ") or " + manager + ")) or "
                 + "(t.status='PENDING_ACCEPTANCE' and (t.reporter_id=:viewer or " + manager + ")))";
         String base = """
                 with reminder_source as (

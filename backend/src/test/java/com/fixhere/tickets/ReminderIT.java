@@ -16,6 +16,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -154,6 +156,59 @@ class ReminderIT {
         jdbc.update("delete from fixhere.account_role where account_id=? and role='AREA_ADMIN'",
                 manager.getAccountId());
         reminders(manager).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"duty", "scope", "pairedScope"})
+    void revokedTechnicianQualificationHidesReminderButPreservesHistory(String revoked) throws Exception {
+        UUID id = dueInProgress();
+        reminders(technician).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+
+        if (revoked.equals("duty")) {
+            jdbc.update("delete from fixhere.account_role where account_id=? and role='TECHNICIAN'",
+                    technician.getAccountId());
+        } else {
+            jdbc.update("delete from fixhere.repair_scope where account_id=?", technician.getAccountId());
+            if (revoked.equals("pairedScope")) {
+                jdbc.update("insert into fixhere.repair_scope values (?,?,?)",
+                        technician.getAccountId(), area, category());
+                jdbc.update("insert into fixhere.repair_scope values (?,?,?)",
+                        technician.getAccountId(), area(), category);
+            }
+        }
+
+        reminders(technician).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0)).andExpect(jsonPath("$.items").isEmpty());
+        reminders(manager).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get("/api/v1/tickets/" + id).with(user(technician)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$.version").value(1));
+    }
+
+    @Test void revokedTechnicianStillReceivesReminderThroughIndependentAreaManagementGrant() throws Exception {
+        dueInProgress();
+        jdbc.update("insert into fixhere.account_role values (?,'AREA_ADMIN')", technician.getAccountId());
+        jdbc.update("insert into fixhere.managed_area values (?,?)", technician.getAccountId(), area);
+        reminders(technician).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+
+        jdbc.update("delete from fixhere.account_role where account_id=? and role='TECHNICIAN'",
+                technician.getAccountId());
+        jdbc.update("delete from fixhere.repair_scope where account_id=?", technician.getAccountId());
+        reminders(technician).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+
+        jdbc.update("delete from fixhere.managed_area where account_id=?", technician.getAccountId());
+        reminders(technician).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+    }
+
+    private UUID dueInProgress() throws Exception {
+        UUID id = submit();
+        mutate(post("/api/v1/tickets/" + id + "/claim"), technician, Map.of("expectedVersion", 0))
+                .andExpect(status().isOk());
+        jdbc.update("""
+                update fixhere.ticket_event set occurred_at=now() - interval '5 hours'
+                where ticket_id=? and type='CLAIMED'
+                """, id);
+        return id;
     }
 
     private ResultActions reminders(AccountPrincipal actor) throws Exception {

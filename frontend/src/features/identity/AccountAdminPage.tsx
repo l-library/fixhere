@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Card, Form, Input, Select, Table, Tag, Typography } from 'antd';
-import { identityApi, type AccountSummary, type Role, type ScopeInput } from './api';
+import { Alert, Button, Card, Form, Input, InputNumber, Select, Space, Table, Tag, Typography } from 'antd';
+import { identityApi, type AccountSummary, type Role } from './api';
 import { listAreas, listCategories } from '../locations/api';
+import { ReportHeader } from '../reporting/ReportHeader';
 
 const ROLE_OPTIONS: { label: string; value: Role }[] = [
   { label: '维修职责', value: 'TECHNICIAN' },
@@ -10,28 +11,33 @@ const ROLE_OPTIONS: { label: string; value: Role }[] = [
 ];
 
 interface LocationOption { id: string; name: string }
+interface AccountForm {
+  username: string; displayName: string; password: string;
+  roles?: Role[]; scopes?: string[]; managedAreas?: string[];
+}
 
 export function AccountAdminPage() {
   const [accounts, setAccounts] = useState<AccountSummary[]>([]);
   const [areas, setAreas] = useState<LocationOption[]>([]);
   const [categories, setCategories] = useState<LocationOption[]>([]);
+  const [editing, setEditing] = useState<AccountSummary>();
   const [error, setError] = useState<string>();
+  const [notice, setNotice] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [form] = Form.useForm<{
-    username: string; displayName: string; password: string;
-    roles: Role[]; scopes: ScopeInput[]; managedAreas: string[];
-  }>();
+  const [form] = Form.useForm<AccountForm>();
+  const [policyForm] = Form.useForm<{ activeTicketLimit: number }>();
 
   const load = async () => {
     setBusy(true);
     setError(undefined);
     try {
-      const [accountList, areaList, categoryList] = await Promise.all([
-        identityApi.listAccounts(), listAreas(), listCategories(),
+      const [accountList, areaList, categoryList, policy] = await Promise.all([
+        identityApi.listAccounts(), listAreas(), listCategories(), identityApi.getPolicy(),
       ]);
       setAccounts(accountList);
       setAreas(areaList);
       setCategories(categoryList);
+      policyForm.setFieldsValue(policy);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : '加载失败');
     } finally {
@@ -41,29 +47,53 @@ export function AccountAdminPage() {
 
   useEffect(() => { void load(); }, []);
 
-  async function create(values: {
-    username: string; displayName: string; password: string;
-    roles: Role[]; scopes?: ScopeInput[]; managedAreas?: string[];
-  }) {
+  async function save(values: AccountForm) {
     setBusy(true);
     setError(undefined);
+    setNotice(undefined);
+    const duties = {
+      roles: values.roles ?? [],
+      scopes: (values.scopes ?? []).map(value => {
+        const [areaId, categoryId] = value.split(':');
+        return { areaId, categoryId };
+      }),
+      managedAreas: values.managedAreas ?? [],
+    };
     try {
-      await identityApi.createAccount({
-        username: values.username, displayName: values.displayName, password: values.password,
-        roles: values.roles ?? [], scopes: values.scopes ?? [], managedAreas: values.managedAreas ?? [],
-      });
+      if (editing) {
+        await identityApi.replaceDuties(editing.id, duties);
+      } else {
+        await identityApi.createAccount({
+          username: values.username, displayName: values.displayName, password: values.password, ...duties,
+        });
+      }
+      setNotice(editing ? '账号职责与范围已保存' : '账号已创建');
+      setEditing(undefined);
       form.resetFields();
       await load();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : '创建失败');
+      setError(reason instanceof Error ? reason.message : '保存失败');
     } finally {
       setBusy(false);
     }
   }
 
+  function edit(account: AccountSummary) {
+    setEditing(account);
+    setError(undefined);
+    setNotice(undefined);
+    form.resetFields();
+    form.setFieldsValue({
+      roles: account.roles,
+      scopes: account.scopes.map(scope => `${scope.areaId}:${scope.categoryId}`),
+      managedAreas: account.managedAreas,
+    });
+  }
+
   async function toggle(account: AccountSummary) {
     setBusy(true);
     setError(undefined);
+    setNotice(undefined);
     try {
       await identityApi.setEnabled(account.id, !account.enabled);
       await load();
@@ -74,65 +104,107 @@ export function AccountAdminPage() {
     }
   }
 
+  async function savePolicy({ activeTicketLimit }: { activeTicketLimit: number }) {
+    setBusy(true);
+    setError(undefined);
+    setNotice(undefined);
+    try {
+      policyForm.setFieldsValue(await identityApi.setPolicy(activeTicketLimit));
+      setNotice('在办数量上限已保存');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : '保存失败');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <main className="page">
-      <Typography.Title level={2}>账号与职责配置</Typography.Title>
-      {error && <Alert className="form-alert" type="error" title={error} />}
-      <Card title="创建账号" className="wide-card">
-        <Form form={form} layout="vertical" onFinish={create} requiredMark={false}>
-          <div className="form-grid">
-            <Form.Item name="username" label="用户名" rules={[{ required: true, message: '请输入用户名' }]}>
-              <Input autoComplete="off" />
+    <>
+      <ReportHeader />
+      <main className="page">
+        <Typography.Title level={2}>账号与职责配置</Typography.Title>
+        {error && <Alert className="form-alert" type="error" title={error} />}
+        {notice && <Alert className="form-alert" type="success" title={notice} role="status" />}
+        <Card title={editing ? `编辑职责与范围：${editing.username}` : '创建账号'} className="wide-card">
+          <Form form={form} layout="vertical" onFinish={save} requiredMark={false} disabled={busy}
+            aria-label={editing ? '编辑账号职责与范围' : '创建账号'}>
+            <div className="form-grid">
+              {!editing && <>
+                <Form.Item name="username" label="用户名" rules={[{ required: true, message: '请输入用户名' }]}>
+                  <Input autoComplete="off" maxLength={64} />
+                </Form.Item>
+                <Form.Item name="displayName" label="显示名称" rules={[{ required: true, message: '请输入显示名称' }]}>
+                  <Input maxLength={100} />
+                </Form.Item>
+                <Form.Item name="password" label="初始密码" rules={[
+                  { required: true, message: '请输入初始密码' }, { min: 8, message: '密码至少 8 位' },
+                ]}>
+                  <Input.Password autoComplete="new-password" />
+                </Form.Item>
+              </>}
+              <Form.Item name="roles" label="职责">
+                <Select mode="multiple" optionFilterProp="label" options={ROLE_OPTIONS} placeholder="可多选；普通报修账号无需选择" />
+              </Form.Item>
+              <Form.Item name="scopes" label="维修范围（区域 × 类别）">
+                <Select mode="multiple" optionFilterProp="label" placeholder="选择区域:类别组合"
+                  options={areas.flatMap(area => categories.map(category => ({
+                    label: `${area.name} · ${category.name}`,
+                    value: `${area.id}:${category.id}`,
+                  })))} />
+              </Form.Item>
+              <Form.Item name="managedAreas" label="管理区域">
+                <Select mode="multiple" optionFilterProp="label" placeholder="选择可管理的区域"
+                  options={areas.map(area => ({ label: area.name, value: area.id }))} />
+              </Form.Item>
+            </div>
+            <Space>
+              <Button type="primary" htmlType="submit" loading={busy}>{editing ? '保存职责与范围' : '创建账号'}</Button>
+              {editing && <Button onClick={() => { setEditing(undefined); form.resetFields(); }}>取消编辑</Button>}
+            </Space>
+          </Form>
+        </Card>
+        <Card title="已有账号" className="wide-card">
+          <Table dataSource={accounts} rowKey="id" loading={busy} pagination={{ pageSize: 10 }} scroll={{ x: 700 }}
+            columns={[
+              { title: '用户名', dataIndex: 'username' },
+              { title: '显示名称', dataIndex: 'displayName' },
+              {
+                title: '职责', dataIndex: 'roles', key: 'roles',
+                render: (roles: Role[]) => roles.map(role => <Tag key={role}>{role}</Tag>),
+              },
+              { title: '维修范围', dataIndex: 'scopes', key: 'scopes',
+                render: (scopes: AccountSummary['scopes']) => `${scopes.length} 项` },
+              {
+                title: '状态', dataIndex: 'enabled', key: 'enabled',
+                render: (enabled: boolean) => <Tag color={enabled ? 'green' : 'red'}>{enabled ? '有效' : '已停用'}</Tag>,
+              },
+              {
+                title: '操作', key: 'action',
+                render: (_: unknown, account: AccountSummary) => (
+                  <Space>
+                    <Button size="small" disabled={busy} onClick={() => edit(account)}
+                      aria-label={`编辑 ${account.username} 的职责与范围`}>编辑职责与范围</Button>
+                    <Button size="small" disabled={busy} danger={account.enabled} onClick={() => void toggle(account)}>
+                      {account.enabled ? '停用' : '启用'}
+                    </Button>
+                  </Space>
+                ),
+              },
+            ]} />
+        </Card>
+        <Card title="维修策略" className="wide-card">
+          <Typography.Paragraph>统一计入处理中和待验收工单。调低上限不会撤回已有任务。</Typography.Paragraph>
+          <Form form={policyForm} layout="vertical" onFinish={savePolicy} disabled={busy} aria-label="维修策略">
+            <Form.Item name="activeTicketLimit" label="维修人员在办数量上限" rules={[
+              { required: true, message: '请输入在办数量上限' },
+              { type: 'integer', min: 1, message: '上限必须为正整数' },
+            ]}>
+              <InputNumber />
             </Form.Item>
-            <Form.Item name="displayName" label="显示名称" rules={[{ required: true, message: '请输入显示名称' }]}>
-              <Input />
-            </Form.Item>
-            <Form.Item name="password" label="初始密码" rules={[{ required: true, message: '请输入初始密码' }]}>
-              <Input.Password autoComplete="new-password" />
-            </Form.Item>
-            <Form.Item name="roles" label="职责">
-              <Select mode="multiple" options={ROLE_OPTIONS} placeholder="可多选；普通报修账号无需选择" />
-            </Form.Item>
-            <Form.Item name="scopes" label="维修范围（区域 × 类别）">
-              <Select mode="multiple" placeholder="选择区域:类别组合"
-                options={areas.flatMap(area => categories.map(category => ({
-                  label: `${area.name} · ${category.name}`,
-                  value: { areaId: area.id, categoryId: category.id } as ScopeInput,
-                })))} />
-            </Form.Item>
-            <Form.Item name="managedAreas" label="管理区域">
-              <Select mode="multiple" placeholder="选择可管理的区域"
-                options={areas.map(area => ({ label: area.name, value: area.id }))} />
-            </Form.Item>
-          </div>
-          <Button type="primary" htmlType="submit" loading={busy}>创建账号</Button>
-        </Form>
-      </Card>
-      <Card title="已有账号" className="wide-card">
-        <Table dataSource={accounts} rowKey="id" loading={busy} pagination={{ pageSize: 10 }}
-          columns={[
-            { title: '用户名', dataIndex: 'username' },
-            { title: '显示名称', dataIndex: 'displayName' },
-            {
-              title: '职责', dataIndex: 'roles', key: 'roles',
-              render: (roles: Role[]) => roles.map(role => <Tag key={role}>{role}</Tag>),
-            },
-            { title: '维修范围', dataIndex: 'scopes', key: 'scopes',
-              render: (scopes: ScopeInput[]) => `${scopes.length} 项` },
-            {
-              title: '状态', dataIndex: 'enabled', key: 'enabled',
-              render: (enabled: boolean) => <Tag color={enabled ? 'green' : 'red'}>{enabled ? '有效' : '已停用'}</Tag>,
-            },
-            {
-              title: '操作', key: 'action',
-              render: (_: unknown, account: AccountSummary) => (
-                <Button size="small" danger={account.enabled} onClick={() => void toggle(account)}>
-                  {account.enabled ? '停用' : '启用'}
-                </Button>
-              ),
-            },
-          ]} />
-      </Card>
-    </main>
+            <Button type="primary" htmlType="submit" loading={busy}>保存上限</Button>
+          </Form>
+        </Card>
+      </main>
+    </>
   );
 }
