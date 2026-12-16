@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { FileTextOutlined, FormOutlined, SearchOutlined, QuestionCircleOutlined, StarOutlined } from '@ant-design/icons';
 import { Link, NavLink } from 'react-router-dom';
+import { ReminderBell } from './ReminderBell';
 import logo from './assets/icons/map-pin-check-inside.svg';
 
 const ReportGuide = lazy(() => import('./ReportGuide'));
@@ -22,6 +23,7 @@ export function ReportHeader({ extra }: { extra?: ReactNode }) {
           <NavLink to="/maintenance/pool">维修工作台</NavLink>
         </nav>
         <div className="header-tools">
+          <ReminderBell />
           <button type="button" className="help-trigger" onClick={() => setGuide(true)} aria-label="报修指南">
             <QuestionCircleOutlined aria-hidden="true" /><span>报修指南</span>
           </button>

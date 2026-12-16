@@ -38,6 +38,10 @@ a { color: var(--brand); text-underline-offset: 4px; }
 .header-tools { margin-left: auto; gap: 22px; }
 .demo-exit { color: var(--brand); background: #eff3ff; padding: 5px 10px; border-radius: 8px; font-size: 13px; }
 .help-trigger { border: 0; background: none; cursor: pointer; padding: 8px 0; gap: 7px; color: #5d6b83; font-size: 14px; }
+.reminder-link { display: flex; align-items: center; gap: 6px; padding: 8px 0; color: #5d6b83; font-size: 14px; }
+.reminder-link .anticon { font-size: 17px; }
+.reminder-link:hover { color: var(--brand); }
+.reminder-count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #d9483b; color: white; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
 .site-bar nav a:hover, .help-trigger:hover { color: var(--brand); }
 .report-guide dt { margin: 20px 0 4px; font-weight: 650; font-size: 15px; }
 .report-guide dd { margin: 0; color: #526078; line-height: 1.8; }
@@ -86,6 +90,7 @@ a { color: var(--brand); text-underline-offset: 4px; }
   .site-bar nav { gap: 22px; margin-left: 36px; }
   .header-tools { gap: 14px; }
   .help-trigger > span:last-child { display: none; }
+  .reminder-label { display: none; }
 }
 @media (max-width: 760px) {
   .site-bar { display: grid; grid-template-columns: 1fr auto; height: auto; padding-top: 16px; }

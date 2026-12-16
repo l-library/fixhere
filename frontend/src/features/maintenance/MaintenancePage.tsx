@@ -11,6 +11,7 @@ import { Load, PriorityLabel, Status, statusLabels, SubmittedAt } from '../repor
 import type { Page } from '../reporting/types';
 import { maintenance, type Event, type Result, type WorkView } from './api';
 import { AttachmentLinks } from './AttachmentLinks';
+import { Reminders } from './Reminders';
 import { WorkflowActions } from './WorkflowActions';
 import '../reporting/report.css';
 import '../reporting/records.css';
@@ -118,6 +119,7 @@ export default function MaintenancePage() {
     <main className="report-main maintenance-main">
       <nav className="work-nav" aria-label="维修工作台">
         {Object.entries(views).map(([view, label]) => <NavLink key={view} to={`/maintenance/${view}`}>{label}</NavLink>)}
+        <NavLink to="/maintenance/reminders">到期提醒</NavLink>
       </nav>
       <p className="work-emergency">本服务仅处理非紧急公共设施故障。紧急情况请联系学校应急渠道。</p>
       {loading ? <p role="status">正在检查登录状态…</p> : !me ? <p>请<Link to="/login">登录</Link>后进入维修工作台。</p> : <Routes>
@@ -125,6 +127,7 @@ export default function MaintenancePage() {
         <Route path="pool" element={<WorkList view="pool" />} />
         <Route path="assigned" element={<WorkList view="assigned" />} />
         <Route path="managed" element={<WorkList view="managed" />} />
+        <Route path="reminders" element={<Reminders />} />
         <Route path="tickets/:id" element={<WorkDetail />} />
         <Route path="*" element={<p>页面不存在。</p>} />
       </Routes>}
