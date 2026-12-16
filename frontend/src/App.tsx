@@ -1,20 +1,22 @@
 import { lazy, Suspense } from 'react';
 import { Alert, ConfigProvider, Typography } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
-import { Link, Navigate, Route, Routes } from 'react-router-dom';
+import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './features/identity/AuthContext';
 import { LoginPage } from './features/identity/LoginPage';
 import { AccountAdminPage } from './features/identity/AccountAdminPage';
 import { LocationAdminPage } from './features/locations/LocationAdminPage';
 import { FoundationPage } from './FoundationPage';
+import { loginState } from './features/identity/loginRedirect';
 
 const ReportPage = lazy(() => import('./features/reporting/ReportPage'));
 const MaintenancePage = lazy(() => import('./features/maintenance/MaintenancePage'));
 
 function AdminRoute({ children }: { children: React.ReactNode }) {
   const { me, loading } = useAuth();
+  const location = useLocation();
   if (loading) return <main className="page"><Typography.Text>正在检查登录状态…</Typography.Text></main>;
-  if (!me) return <Navigate to="/login" replace />;
+  if (!me) return <Navigate to="/login" replace state={loginState(location.pathname + location.search)} />;
   if (!me.roles.includes('SYSTEM_ADMIN')) {
     return <main className="page"><Alert type="error" title="无权访问" description="需要系统管理职责。" /></main>;
   }

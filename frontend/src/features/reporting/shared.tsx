@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Button, Spin } from 'antd';
 import { LockOutlined, StarOutlined, WarningOutlined } from '@ant-design/icons';
 import { ReportError, reports } from './api';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import type { Priority, Status as TicketStatus, TicketSummary } from './types';
 import bulb from './assets/icons/lightbulb.svg';
 import water from './assets/icons/droplets.svg';
@@ -82,6 +82,8 @@ export function Load<T>({ load, children }: {
   load: (signal: AbortSignal) => Promise<T>;
   children: (value: T) => ReactNode;
 }) {
+  const location = useLocation();
+  const currentPath = location.pathname + location.search;
   const [value, setValue] = useState<T>();
   const [failure, setFailure] = useState<{ login: boolean; message: string }>();
   const [retry, setRetry] = useState(0);
@@ -105,9 +107,9 @@ export function Load<T>({ load, children }: {
       <h2>{failure.login ? '登录后使用报修服务' : '暂时无法加载'}</h2>
       <p>{failure.message}</p>
       {failure.login && (
-        <Button type="primary" href="/login">
+        <Link className="report-entry" to="/login" state={{ from: currentPath, force: true }}>
           {import.meta.env.DEV && import.meta.env.MODE === 'local-demo' ? '登录本地演示' : '前往登录'}
-        </Button>
+        </Link>
       )}
       <Button type={failure.login ? 'link' : 'primary'} onClick={() => setRetry(n => n + 1)}>重新加载</Button>
     </section>

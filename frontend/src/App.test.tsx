@@ -8,70 +8,44 @@ import { ReportError, reports } from './features/reporting/api';
 import * as locations from './features/locations/api';
 
 function renderApp(path = '/') { return render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>); }
-const healthy = { name: 'FixHere', apiVersion: 'v1', stage: 'SKELETON' };
 const student: Me = { id: 'a', username: 'student', displayName: '测试同学', roles: [], repairScopes: [], managedAreaIds: [] };
 
 afterEach(() => vi.unstubAllGlobals());
 
-function mockFetch(systemStatus: Response) {
+function mockUnauthenticated() {
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.pathname : input.url;
     if (url.includes('/auth/me')) return new Response('', { status: 401 });
-    if (url.includes('/system/status')) return systemStatus.clone();
     return new Response('', { status: 404 });
   });
 }
 
-describe('foundation page', () => {
-  it('shows service status and a login entry for school accounts', async () => {
-    mockFetch(new Response(JSON.stringify(healthy)));
+describe('home page', () => {
+  it('offers a clear login entry without engineering status or disclaimers', async () => {
+    mockUnauthenticated();
     const reminders = vi.spyOn(reports, 'reminders');
     renderApp();
-    expect(await screen.findByText('前后端连接正常')).toBeInTheDocument();
-    expect(screen.getByText(/管理员分配的校内账号/)).toBeVisible();
-    expect(await screen.findByRole('link', { name: '登录' })).toHaveAttribute('href', '/login');
+    expect(await screen.findByRole('heading', { name: '校园设施报修' })).toBeVisible();
+    expect(await screen.findByRole('link', { name: /登录后提交报修或查看工单/ })).toHaveAttribute('href', '/login');
+    expect(screen.queryByText('服务状态')).not.toBeInTheDocument();
+    expect(screen.queryByText('API 文档')).not.toBeInTheDocument();
+    expect(screen.queryByText(/遇到危险/)).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /到期提醒/ })).not.toBeInTheDocument();
     expect(reminders).not.toHaveBeenCalled();
-    expect(screen.queryByRole('navigation', { name: '系统管理' })).not.toBeInTheDocument();
   });
 
-  it('keeps a useful error and allows retry', async () => {
-    let statusCalls = 0;
-    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.pathname : input.url;
-      if (url.includes('/auth/me')) return new Response('', { status: 401 });
-      if (url.includes('/system/status')) {
-        statusCalls += 1;
-        return statusCalls === 1
-          ? new Response('', { status: 503 })
-          : new Response(JSON.stringify(healthy));
-      }
-      return new Response('', { status: 404 });
-    });
+  it('offers direct task entries after login', async () => {
+    vi.spyOn(identityApi, 'me').mockResolvedValue(student);
+    vi.spyOn(reports, 'reminders').mockResolvedValue({ items: [], page: 0, size: 1, totalElements: 0, totalPages: 0 });
     renderApp();
-    expect(await screen.findByText('暂时无法连接后端')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: '重新检查' }));
-    expect(await screen.findByText('前后端连接正常')).toBeInTheDocument();
-    expect(fetch).toHaveBeenCalled();
-  });
-
-  it('rejects an invalid response rather than pretending to be healthy', async () => {
-    mockFetch(new Response(JSON.stringify({ name: 'other' })));
-    renderApp();
-    expect(await screen.findByText('后端响应格式不符合当前接口约定')).toBeInTheDocument();
-  });
-
-  it('shows HTTP failures', async () => {
-    mockFetch(new Response('', { status: 503 }));
-    renderApp();
-    expect(await screen.findByText('暂时无法连接后端')).toBeInTheDocument();
-    expect(await screen.findByText(/HTTP 503/)).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: /我要报修.*填写故障位置和情况/ })).toHaveAttribute('href', '/reports');
+    expect(screen.getByRole('link', { name: /我的工单.*查看进度/ })).toHaveAttribute('href', '/reports/mine');
   });
 });
 
 describe('management navigation and access', () => {
   it.each(['/', '/reports'])('shows usable management links to system admins on %s', async path => {
-    mockFetch(Response.json(healthy));
+    mockUnauthenticated();
     vi.spyOn(identityApi, 'me').mockResolvedValue({ ...student, roles: ['SYSTEM_ADMIN'] });
     vi.spyOn(identityApi, 'listAccounts').mockResolvedValue([]);
     vi.spyOn(identityApi, 'getPolicy').mockResolvedValue({ activeTicketLimit: 5 });
@@ -92,7 +66,7 @@ describe('management navigation and access', () => {
   });
 
   it('hides management links from ordinary accounts', async () => {
-    mockFetch(Response.json(healthy));
+    mockUnauthenticated();
     vi.spyOn(identityApi, 'me').mockResolvedValue(student);
     vi.spyOn(reports, 'reminders').mockResolvedValue({ items: [], page: 0, size: 1, totalElements: 0, totalPages: 0 });
     renderApp();
@@ -112,16 +86,26 @@ describe('management navigation and access', () => {
 });
 
 describe('reporting sessions', () => {
-  it('links to a fresh login when a session expires during reporting', async () => {
+  it('returns to reporting after a fresh login when a session expires', async () => {
     vi.spyOn(identityApi, 'me').mockResolvedValue(student);
-    vi.spyOn(reports, 'options').mockRejectedValue(new ReportError(401, 'AUTHENTICATION_REQUIRED', '请登录'));
+    const login = vi.spyOn(identityApi, 'login').mockResolvedValue();
+    vi.spyOn(reports, 'options').mockRejectedValueOnce(new ReportError(401, 'AUTHENTICATION_REQUIRED', '请登录'))
+      .mockResolvedValue({ areas: [{ id: 'hall', name: '教学楼' }], categories: [{ id: 'light', name: '照明' }] });
+    vi.spyOn(reports, 'reminders').mockResolvedValue({ items: [], page: 0, size: 1, totalElements: 0, totalPages: 0 });
     renderApp('/reports');
     expect(await screen.findByRole('link', { name: '前往登录' })).toHaveAttribute('href', '/login');
     expect(screen.getByRole('button', { name: '重新加载' })).toBeVisible();
+    await userEvent.click(screen.getByRole('link', { name: '前往登录' }));
+    expect(await screen.findByRole('form', { name: '登录表单' })).toBeVisible();
+    await userEvent.type(screen.getByLabelText('用户名'), 'student');
+    await userEvent.type(screen.getByLabelText('密码'), 'secret');
+    await userEvent.click(screen.getByRole('button', { name: /登\s*录/ }));
+    expect(await screen.findByLabelText('故障描述')).toBeVisible();
+    expect(login).toHaveBeenCalledWith('student', 'secret');
   });
 
   it('keeps the account on logout failure and returns to login after a successful retry', async () => {
-    mockFetch(Response.json(healthy));
+    mockUnauthenticated();
     vi.spyOn(identityApi, 'me').mockResolvedValue(student);
     const logout = vi.spyOn(identityApi, 'logout').mockRejectedValueOnce(new Error()).mockResolvedValueOnce();
     renderApp();

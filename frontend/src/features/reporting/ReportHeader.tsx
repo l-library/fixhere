@@ -1,14 +1,16 @@
 import { useState, type ReactNode } from 'react';
 import { EnvironmentOutlined, FileTextOutlined, FormOutlined, SearchOutlined, StarOutlined, TeamOutlined } from '@ant-design/icons';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useOptionalAuth } from '../identity/AuthContext';
 import { ReminderBell } from './ReminderBell';
+import { loginState } from '../identity/loginRedirect';
 import logo from './assets/fixhere-mark.png';
 
 export function ReportHeader({ extra }: { extra?: ReactNode }) {
   const [signOut, setSignOut] = useState<'pending' | 'failed'>();
   const auth = useOptionalAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   async function logout() {
     if (!auth?.me || signOut === 'pending') return;
@@ -54,7 +56,7 @@ export function ReportHeader({ extra }: { extra?: ReactNode }) {
                   {signOut === 'pending' ? '退出中…' : '退出登录'}
                 </button>
               </div>
-            ) : <Link className="account-action" to="/login">登录</Link>)}
+            ) : <Link className="account-action" to="/login" state={loginState(location.pathname + location.search)}>登录</Link>)}
         </div>
       </div>
       {signOut === 'failed' && <p className="signout-error" role="alert">退出失败，请重试或<a href="/login">重新检查登录状态</a>。</p>}

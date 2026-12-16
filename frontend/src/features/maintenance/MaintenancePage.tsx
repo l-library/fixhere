@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Button } from 'antd';
-import { Link, Navigate, NavLink, Route, Routes, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../identity/AuthContext';
 import type { Me } from '../identity/api';
 import { reports, request } from '../reporting/api';
@@ -117,6 +117,7 @@ function WorkDetail() {
 
 export default function MaintenancePage() {
   const { me, loading } = useAuth();
+  const location = useLocation();
   return <div className="report-site">
     <ReportHeader />
     <main className="report-main maintenance-main">
@@ -125,7 +126,7 @@ export default function MaintenancePage() {
         <NavLink to="/maintenance/reminders">到期提醒</NavLink>
       </nav>
       <p className="work-emergency">本服务仅处理非紧急公共设施故障。紧急情况请联系学校应急渠道。</p>
-      {loading ? <p role="status">正在检查登录状态…</p> : !me ? <p>请<Link to="/login">登录</Link>后进入维修工作台。</p> : <Routes>
+      {loading ? <p role="status">正在检查登录状态…</p> : !me ? <p>请<Link to="/login" state={{ from: location.pathname + location.search }}>登录</Link>后进入维修工作台。</p> : <Routes>
         <Route index element={<Navigate to="pool" replace />} />
         <Route path="pool" element={<WorkList view="pool" />} />
         <Route path="assigned" element={<WorkList view="assigned" />} />
