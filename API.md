@@ -9,7 +9,7 @@
 | `GET /api/docs` | 重定向至 `/api/swagger-ui/index.html` |
 | `GET /actuator/health/readiness` | 内部健康检查，包含 PostgreSQL 连通性；Nginx 不对外代理 |
 
-基础设施以外的 `/api/v1/**` 请求要求有效账号的 Session，其他路径默认拒绝。A 已实现登录/Session、账号与职责配置、区域/类别/地图标记、在办上限策略及受控文件上传下载；B 已实现报修、查询、评论、关注和 AI 助手。C 的维修流转业务接口尚待接入。生成的 OpenAPI 是已实现接口结构的依据；列表查询参数见本文末尾。不要将内部方法或拟议用例当成现有接口，实现时须与生成文档核对，避免维护两套不一致的规格。
+基础设施以外的 `/api/v1/**` 请求要求有效账号的 Session，其他路径默认拒绝。A 已实现登录/Session、账号与职责配置、区域/类别/地图标记、在办上限策略及受控文件上传下载；B 已实现报修、查询、评论、关注和 AI 助手。C 已实现文字维修流转、维修池/本人处理/区域管理、可指派人员与结果/事件历史。生成的 OpenAPI 是已实现接口结构的依据；列表查询参数见本文末尾。不要将内部方法或拟议用例当成现有接口，实现时须与生成文档核对，避免维护两套不一致的规格。
 
 A 已开放（均相对 `/api/v1`）：`GET /auth/csrf`、`POST /auth/login`、`POST /auth/logout`、`GET /auth/me`、`GET/PUT /system/repair-policy`、`GET/POST /accounts`、`PUT /accounts/{id}/enabled`、`PUT /accounts/{id}/duties`、`GET/POST /areas`、`PUT /areas/{id}`、`GET/POST /categories`、`PUT /categories/{id}`、`GET/POST /map`、`GET /markers`、`PUT /areas/{id}/marker`、`POST /files`、`GET /files/{id}`。写操作要求 Session 与 CSRF；账号配置、区域/类别/地图写入要求系统管理职责。登录会轮换 Session ID 并清除旧 CSRF，退出会使 Session 失效；登录/退出后重新获取 CSRF。停用账号的旧 Session 也会被拒绝。图片上传按实际内容识别 JPEG/PNG/WebP，先检查像素上限再解码；损坏内容返回 400 `VALIDATION_FAILED`。
 
@@ -97,9 +97,9 @@ A 已开放（均相对 `/api/v1`）：`GET /auth/csrf`、`POST /auth/login`、`
 }
 ```
 
-当前还实现 `ACCESS_DENIED`、框架 HTTP 错误的 `HTTP_<status>`、兜底 `INTERNAL_ERROR`。报修已使用下表中 400、401、403、404 对应的业务码，后续流转和上传错误码按表接入。
+当前还实现 `ACCESS_DENIED`、框架 HTTP 错误的 `HTTP_<status>`、兜底 `INTERNAL_ERROR`。报修已使用下表中 400、401、403、404 对应的业务码，文字流转与上传按下表使用对应业务码。
 
-| 状态 | 场景 | 拟议业务码 |
+| 状态 | 场景 | 业务码 |
 | --- | --- | --- |
 | 400 | 字段格式或引用无效 | `VALIDATION_FAILED` |
 | 401 | 未登录或会话失效 | `AUTHENTICATION_REQUIRED` |
@@ -109,17 +109,18 @@ A 已开放（均相对 `/api/v1`）：`GET /auth/csrf`、`POST /auth/login`、`
 | 409 | 工单状态不允许当前操作，或区域/类别停用使现有工单流程不可执行 | `INVALID_TICKET_STATE` |
 | 409 | 在办数量达到限制 | `ACTIVE_TICKET_LIMIT_REACHED` |
 | 409 | 操作基于旧工单版本 | `STALE_TICKET_VERSION` |
+| 409 | 所需行锁超时或死锁，整个事务回滚 | `TICKET_LOCK_CONFLICT` |
 | 413/415 | 文件大小/格式不符 | `UPLOAD_TOO_LARGE` / `UNSUPPORTED_FILE_TYPE` |
 
 业务权限、状态、AI 和上传规则统一见 [SRS](docs/SRS.md)，下方只约定接口边界与字段。
 
-A/C 的身份、配对范围授权、在办上限、行锁协议及接入路径见 [A/C 协作契约](docs/ac-contract.md)。该契约已由用户确认并纳入 SRS 0.3；A 侧内部调用已实现，B/C 接入与并发验收尚未完成；具体业务规则仍以 SRS 为准。
+A/C 的身份、配对范围授权、在办上限、行锁协议及接入路径见 [A/C 协作契约](docs/ac-contract.md)。该契约已由用户确认并纳入 SRS 0.3；A/B/C 的文字闭环接入与自动并发检查已实现，尚未经人工验收；具体业务规则仍以 SRS 为准。
 
 <a id="拟议工单契约srs-03尚未实现"></a>
 
 ## 工单契约（SRS 0.3）
 
-以下路径均相对于 `/api/v1`。职责与限制以 [SRS](docs/SRS.md) 为准，B 的文字报修接口已实现，C 的流转接口为约定。已实现接口的字段见 OpenAPI。
+以下路径均相对于 `/api/v1`。职责与限制以 [SRS](docs/SRS.md) 为准，B 的文字报修与下表 C 流转接口均已实现。字段以 OpenAPI 为准；结果的 `attachmentIds` 当前始终为空，写入非空列表返回 400。
 
 ### 请求与响应
 
@@ -129,6 +130,8 @@ A/C 的身份、配对范围授权、在办上限、行锁协议及接入路径�
 - **TicketListItem**：`id/title/areaId/categoryId/status/priority/assigneeId/version/createdAt/updatedAt`，用于已有完整业务访问权限的列表。
 - **TicketSummary**：`id/areaId/categoryId/status/priority/createdAt/updatedAt` 及可空 `safeSummary`。摘要文本须经脱敏，不直接映射标题或描述；不含报修人/处理人身份、联系方式、原始或正式描述、沟通、附件 ID 和内部事件。
 - **RepairResult** 和 **TicketEvent** 的字段见 SRS 4.2；评论返回 `id/ticketId/authorId/content/createdAt/attachmentIds`。仅满足完整业务访问权限的用户可读取这些记录。
+
+维修页面入口为 `/maintenance/pool`、`/maintenance/assigned`、`/maintenance/managed`、`/maintenance/tickets/{id}`；报修人可从本人详情进入验收。`GET /tickets/assignee-options?areaId=...&categoryId=...&page=0&size=20` 返回本区域管理员可选的分页 `id/displayName`，候选不保证有剩余名额，写入时重新校验。
 
 所有流程写操作携带 `expectedVersion`，与当前工单 `version` 匹配后执行；创建、追加评论、关注不使用该字段。评论和关注不推进工单核心版本。验收还须匹配当前 `pendingRepairResultId`，避免对上一轮结果操作。版本检查不是创建请求幂等保证，也不替代人员级数量约束。
 
@@ -160,6 +163,8 @@ A/C 的身份、配对范围授权、在办上限、行锁协议及接入路径�
 原处理人账号仍有效时，在转派或撤销维修资格后保留该单历史访问权，覆盖完整详情、结果、事件、评论和受控附件；该路径不额外授予写权限，B/C 及文件模块须复用同一判断。账号封禁后本人及旧 Session 均被拒绝，但不要求原处理人/结果提交人仍有效才能由其他有权限人员转派或验收。
 
 创建、领取、指派/转派、提交维修结果和验收通过/退回均要求区域与类别有效。任一引用停用时，新报修返回 400 VALIDATION_FAILED，现有工单分配/流转返回 409 INVALID_TICKET_STATE，并安全说明停用原因；不改变已有状态、处理人、待验收指针或在办计数。停用不阻止有权限者查看历史，非流程操作仍按原规则执行。
+
+所有流转写入会按协作协议获取行锁，并在锁后重查身份、资格与版本。锁等待最多 5 秒，超时返回 409 `TICKET_LOCK_CONFLICT`；不自动重放写请求，客户端应保留输入、刷新后核对。结果提交返回的 `repairResultId` 指向新结果，其余流转返回该附加字段为 null；版本与更新时间来自事务内 flush 后的工单。重复设置相同优先级仍生成一条操作事件并推进版本。
 
 历史结果、事件和评论默认按 `createdAt`（事件为 `occurredAt`）升序、ID 升序分页，不套用工单优先级排序。
 

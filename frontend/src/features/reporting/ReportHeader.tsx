@@ -19,6 +19,7 @@ export function ReportHeader({ extra }: { extra?: ReactNode }) {
           <NavLink to="/reports/mine"><FileTextOutlined aria-hidden="true" />我的工单</NavLink>
           <NavLink to="/reports/summaries"><SearchOutlined aria-hidden="true" />浏览工单</NavLink>
           <NavLink to="/reports/following"><StarOutlined aria-hidden="true" />我的关注</NavLink>
+          <NavLink to="/maintenance/pool">维修工作台</NavLink>
         </nav>
         <div className="header-tools">
           <button type="button" className="help-trigger" onClick={() => setGuide(true)} aria-label="报修指南">

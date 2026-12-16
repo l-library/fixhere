@@ -164,6 +164,17 @@ public class Ticket {
         return event;
     }
 
+    TicketEvent changePriority(UUID actorId, TicketPriority value, String reason, long expectedVersion) {
+        requireVersion(expectedVersion);
+        if (status == TicketStatus.CLOSED) throw new IllegalStateException("Closed ticket priority cannot change.");
+        Objects.requireNonNull(value);
+        checkReason(reason, false);
+        TicketEvent event = TicketEvent.priorityChanged(this, actorId, value, reason);
+        priority = value;
+        touch(); // An explicitly repeated value still records the operation and advances the version.
+        return event;
+    }
+
     private void requireVersion(long expectedVersion) {
         if (expectedVersion < 0) {
             throw new IllegalArgumentException("Expected version must not be negative.");

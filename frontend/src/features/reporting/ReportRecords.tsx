@@ -157,6 +157,7 @@ export function MyReport() {
                 <span className="record-icon" aria-hidden="true"><CategoryIcon name={ticket.categoryName} /></span>
                 <h2>{ticket.title}</h2>
                 <Status value={ticket.status} />
+                <Link to={`/maintenance/tickets/${ticket.id}`}>维修进度与验收</Link>
               </div>
               <dl>
                 <dt>维修类别</dt><dd>{ticket.categoryName}</dd>

@@ -34,6 +34,11 @@ class TicketViews {
                 """).params(ticket.getId(), viewer.accountId(), viewer.accountId()).query(Boolean.class).single();
     }
 
+    Ticket requireReadable(Ticket ticket, Reporter viewer) {
+        if (ticket == null || !canRead(ticket, viewer)) throw ReportFailure.missing();
+        return ticket;
+    }
+
     TicketDetail detail(Ticket t, Reporter viewer) {
         Result pending = null;
         if (t.getPendingRepairResultId() != null) {
