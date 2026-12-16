@@ -11,6 +11,7 @@
    - 单张 50 MiB 与 JPEG/PNG/WebP 内容/像素校验仍只在 `POST /files` 完成，绑定时按已存 `size_bytes` 计合计，不重复解码。
    - 内部读取 `requireBoundFile(fileId)` 只做存在与 `bound` 校验、不做文件所有权判断，必须由 tickets 模块的 `TicketViews.requireReadable` 先完成工单权限校验；不新增公开下载路由，`GET /files/{id}` 权限不放宽。
 3. AI 判断：**不在 A 侧建 `V5__ticket_attachments.sql`**。契约 §10.1 明确该共享表由 C 主责，C 的 Draft PR #12 已占用 V5 编号；A 只维护 `stored_file`，避免迁移编号冲突。
+4. **评审发现并修复的并发缺陷**：初版 `bindFiles` 先 `files.findById(id)` 求合计大小，实体进入 JPA 一级缓存；随后 `lockOne` 虽拿到 `PESSIMISTIC_WRITE` 行锁，却返回缓存中的旧实体（`bound=false`）。评审者在真实 PostgreSQL 复现：事务1 `update set bound=true` 未提交、事务2 等锁，事务1 提交后事务2 仍成功重复绑定。修复改为**先按 fileId 升序对全部文件 `lockOne`，再从已锁定的实体读取 `size_bytes` 与 `bound`**，用 `bindLocked` 统一校验，不再用 `findById` 预读。新增 `bindFilesUsesLockedEntityStateNotCachedCopy` 单元测试与 `batchBindSeesTheCommittedStateAfterWaitingForTheRowLock` IT 回归。
 
 ## 团队决定
 
@@ -20,6 +21,6 @@
 
 - 接口：[FileStorageService](../../backend/src/main/java/com/fixhere/files/FileStorageService.java) 的 `requireBindable`、`bindFiles`、`requireBoundFile`；[StoredFileRepository](../../backend/src/main/java/com/fixhere/files/StoredFileRepository.java) 的 `lockOne`。
 - 测试：[FileStorageServiceTest](../../backend/src/test/java/com/fixhere/files/FileStorageServiceTest.java)（非上传者 403、已绑定 400、去重、合计超限、升序加锁、未绑定不可读）；[FileBindingIT](../../backend/src/test/java/com/fixhere/files/FileBindingIT.java)（真实 PostgreSQL：事务要求、提交后可见、失败回滚、行锁持有至提交、并发绑定仅一次成功）。
-- 实际执行：`./mvnw -B -q compile`、`./mvnw -B -q test-compile`、`./mvnw -B -q test` 通过；`FileStorageServiceTest` 11 项，全部单元测试 77 项无失败。
-- 未执行：`FileBindingIT` 与 `./mvnw verify` 需 Docker，本机不可用；B/C 的场景接入、Compose 浏览器测试与跨模块并发验收待其模块完成后进行。
+- 实际执行：`./mvnw -B -q compile`、`./mvnw -B -q test-compile`、`./mvnw -B -q test` 通过；`FileStorageServiceTest` 12 项，全部单元测试 78 项无失败。评审修复后本机单元测试同样全通过。
+- CI（GitHub Actions，`./mvnw verify` 含 Testcontainers）：Backend / Frontend / Compose browser smoke 三项检查在修复 fixture 外键后全部通过，`FileBindingIT` 已在真实 PostgreSQL 上执行。B/C 的场景接入与跨模块并发验收待其模块完成后进行。
 - 待团队确认后再实现（SRS §9）：账号改密/重置与初始密码交付、文件累计配额、未绑定文件清理与保留、地图上传专属限制、40 MP 像素上限定稿。本轮不猜测阈值、不改 SRS 版本。

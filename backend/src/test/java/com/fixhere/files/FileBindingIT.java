@@ -139,6 +139,54 @@ class FileBindingIT {
         }
     }
 
+    @Test
+    void batchBindSeesTheCommittedStateAfterWaitingForTheRowLock() throws Exception {
+        // Reproduces the reviewer's case: tx1 locks the row and binds but does not commit;
+        // tx2 enters bindFiles, waits on the row lock, and must NOT reuse a stale cached
+        // bound=false copy once tx1 commits ( regression in bindFiles size/bound reads ).
+        var tx1Locked = new java.util.concurrent.CountDownLatch(1);
+        var tx1Commit = new java.util.concurrent.CountDownLatch(1);
+        var tx2Entered = new java.util.concurrent.CountDownLatch(1);
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var first = pool.submit(() -> new TransactionTemplate(manager).executeWithoutResult(tx -> {
+                service.requireBindable(fileId, uploader); // holds row lock, bound=true, uncommitted
+                tx1Locked.countDown();
+                await(tx1Commit);
+            }));
+
+            assertThat(tx1Locked.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            var second = pool.submit(() -> {
+                tx2Entered.countDown();
+                new TransactionTemplate(manager).executeWithoutResult(
+                        tx -> service.bindFiles(List.of(fileId), uploader));
+                return null;
+            });
+            assertThat(tx2Entered.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            // Give tx2 a chance to block on lockOne before releasing tx1.
+            java.lang.Thread.sleep(200);
+            tx1Commit.countDown();
+
+            first.get(10, java.util.concurrent.TimeUnit.SECONDS); // tx1 commits
+            assertThatThrownBy(() -> second.get(10, java.util.concurrent.TimeUnit.SECONDS))
+                    .isInstanceOf(java.util.concurrent.ExecutionException.class)
+                    .hasRootCauseInstanceOf(ApiProblemException.class);
+            assertThat(files.findById(fileId).orElseThrow().isBound()).isTrue();
+        } finally {
+            tx1Commit.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    private static void await(java.util.concurrent.CountDownLatch latch) {
+        try {
+            latch.await(10, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            java.lang.Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
     private Void bindAfterBarrier(java.util.concurrent.CyclicBarrier barrier) {
         try {
             barrier.await(10, java.util.concurrent.TimeUnit.SECONDS);

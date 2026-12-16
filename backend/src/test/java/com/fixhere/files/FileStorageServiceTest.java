@@ -133,11 +133,17 @@ class FileStorageServiceTest {
         assertThatThrownBy(() -> service.bindFiles(List.of(a, a), actor))
                 .isInstanceOf(ApiProblemException.class).hasMessageContaining("Duplicate");
 
-        when(files.findById(a)).thenReturn(java.util.Optional.of(file(a, actor, 60L * 1024 * 1024, false)));
-        when(files.findById(b)).thenReturn(java.util.Optional.of(file(b, actor, 60L * 1024 * 1024, false)));
+        StoredFile bigA = file(a, actor, 60L * 1024 * 1024, false);
+        StoredFile bigB = file(b, actor, 60L * 1024 * 1024, false);
+        when(files.lockOne(a)).thenReturn(java.util.Optional.of(bigA));
+        when(files.lockOne(b)).thenReturn(java.util.Optional.of(bigB));
         assertThatThrownBy(() -> service.bindFiles(List.of(a, b), actor))
                 .isInstanceOf(ApiProblemException.class).hasMessageContaining("100 MiB");
-        org.mockito.Mockito.verify(files, org.mockito.Mockito.never()).lockOne(org.mockito.ArgumentMatchers.any());
+        // Sizes are read from the locked entities, and no file is marked bound on rejection.
+        org.mockito.Mockito.verify(files).lockOne(a);
+        org.mockito.Mockito.verify(files).lockOne(b);
+        assertThat(bigA.isBound()).isFalse();
+        assertThat(bigB.isBound()).isFalse();
     }
 
     @Test
@@ -147,8 +153,6 @@ class FileStorageServiceTest {
         UUID high = UUID.fromString("00000000-0000-0000-0000-000000000002");
         StoredFile first = file(low, actor, 10L, false);
         StoredFile second = file(high, actor, 10L, false);
-        when(files.findById(any())).thenAnswer(call -> java.util.Optional.of(
-                call.getArgument(0, UUID.class).equals(low) ? first : second));
         when(files.lockOne(low)).thenReturn(java.util.Optional.of(first));
         when(files.lockOne(high)).thenReturn(java.util.Optional.of(second));
 
@@ -159,6 +163,20 @@ class FileStorageServiceTest {
         order.verify(files).lockOne(high);
         assertThat(first.isBound()).isTrue();
         assertThat(second.isBound()).isTrue();
+    }
+
+    @Test
+    void bindFilesUsesLockedEntityStateNotCachedCopy() {
+        // Regression: a stale findById copy in the first-level cache used to make
+        // bindFiles read bound=false even after a concurrent commit had set it true.
+        UUID actor = UUID.randomUUID();
+        UUID id = UUID.randomUUID();
+        StoredFile locked = file(id, actor, 10L, true); // locked row after concurrent bind
+        when(files.lockOne(id)).thenReturn(java.util.Optional.of(locked));
+
+        // bindFiles must honour the locked entity's bound=true, not a stale cached copy.
+        assertThatThrownBy(() -> service.bindFiles(List.of(id), actor))
+                .isInstanceOf(ApiProblemException.class).hasMessageContaining("invalid");
     }
 
     @Test
