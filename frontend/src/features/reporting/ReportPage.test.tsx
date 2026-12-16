@@ -82,23 +82,6 @@ describe('校园设施报修', () => {
     expect(create).toHaveBeenCalledExactlyOnceWith(input);
   });
 
-  it('opens and closes the repair guide without submitting or clearing the draft', async () => {
-    const create = vi.spyOn(reports, 'create');
-    const user = await fill();
-    await user.type(screen.getByLabelText(/工单标题/), '东侧门窗松动');
-    await user.click(screen.getByRole('button', { name: '报修指南' }));
-    await waitFor(() => expect(screen.getByRole('dialog', { name: '报修指南' })).toBeVisible());
-    expect(screen.getByText('哪些问题可以报修？')).toBeVisible();
-    await user.click(screen.getByRole('button', { name: /关闭|close/i }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(screen.getByRole('combobox', { name: '所在区域' })).toHaveValue('lib');
-    expect(screen.getByRole('radio', { name: '门窗' })).toBeChecked();
-    expect(screen.getByLabelText('具体位置')).toHaveValue(ticket.locationText);
-    expect(screen.getByLabelText('故障描述')).toHaveValue(ticket.originalDescription);
-    expect(screen.getByLabelText(/工单标题/)).toHaveValue('东侧门窗松动');
-    expect(create).not.toHaveBeenCalled();
-  });
-
   it('requires a session and offers guidance instead of inventing missing areas', async () => {
     vi.spyOn(reports, 'options').mockRejectedValueOnce(new ReportError(401, 'AUTHENTICATION_REQUIRED', '请登录'))
       .mockResolvedValueOnce({ ...options, areas: [] });
