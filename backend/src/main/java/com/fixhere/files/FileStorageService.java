@@ -8,13 +8,17 @@ import java.nio.file.Paths;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import javax.imageio.ImageIO;
 import javax.imageio.stream.ImageInputStream;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import com.fixhere.config.ApiProblemException;
@@ -102,17 +106,75 @@ public class FileStorageService {
         return directory.resolve(file.getStorageKey()).normalize();
     }
 
-    /** For B/C: the uploader may bind their own file, and only once. */
-    @Transactional
+    /**
+     * A-to-B/C: bind one of the caller's own uploads, at most once, inside the caller's
+     * write transaction. The file row is write-locked until commit so two concurrent
+     * binds of the same file cannot both succeed. Callers must lock in ascending fileId
+     * order (see {@link #bindFiles}) when binding more than one file.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
     public void requireBindable(UUID fileId, UUID actorId) {
-        StoredFile file = files.findById(fileId)
-                .orElseThrow(() -> new ApiProblemException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED",
-                        "File reference is invalid."));
+        requireWriteTransaction();
+        StoredFile file = files.lockOne(fileId)
+                .orElseThrow(() -> invalid("File reference is invalid."));
         if (!file.getUploaderId().equals(actorId)) {
             throw new ApiProblemException(HttpStatus.FORBIDDEN, "ACCESS_DENIED",
                     "Only the uploader may bind this file.");
         }
+        if (file.isBound()) throw invalid("File reference is invalid.");
         file.markBound();
+    }
+
+    /**
+     * A-to-B/C: validate and bind a whole attachment batch in one call. Rejects an empty
+     * or oversized list, duplicate IDs (before dedup) and a combined size over 100 MiB,
+     * then locks the files in ascending fileId order and binds each via
+     * {@link #requireBindable}. The batch constraint and the row locks share the caller's
+     * write transaction, so any failure rolls every binding back.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void bindFiles(Collection<UUID> fileIds, UUID actorId) {
+        requireWriteTransaction();
+        if (fileIds == null || fileIds.isEmpty() || fileIds.size() > MAX_FILES_PER_BATCH) {
+            throw invalid("An attachment batch must contain 1 to " + MAX_FILES_PER_BATCH + " images.");
+        }
+        if (fileIds.stream().anyMatch(Objects::isNull)
+                || fileIds.stream().distinct().count() != fileIds.size()) {
+            throw invalid("Duplicate file references are not allowed.");
+        }
+        long total = fileIds.stream()
+                .mapToLong(id -> files.findById(id).map(StoredFile::getSizeBytes).orElse(0L))
+                .sum();
+        if (total > MAX_BATCH_BYTES) throw invalid("Combined attachment size must not exceed 100 MiB.");
+
+        fileIds.stream().sorted(Comparator.comparing(UUID::toString))
+                .forEach(id -> requireBindable(id, actorId));
+    }
+
+    /**
+     * A-to-B/C: internal read after the caller has already applied ticket-level read
+     * authorization. This deliberately performs no file-ownership check, so it must not
+     * be exposed as a new public download route; it only reads a file already resolved
+     * through a ticket. The row read is consistent within the caller's transaction.
+     */
+    @Transactional(readOnly = true)
+    public StoredFile requireBoundFile(UUID fileId) {
+        StoredFile file = files.findById(fileId)
+                .orElseThrow(() -> new ApiProblemException(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND",
+                        "File does not exist."));
+        if (!file.isBound()) {
+            throw new ApiProblemException(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND",
+                    "File does not exist.");
+        }
+        return file;
+    }
+
+    private static void requireWriteTransaction() {
+        if (org.springframework.transaction.support.TransactionSynchronizationManager
+                .isCurrentTransactionReadOnly()) {
+            throw new org.springframework.transaction.IllegalTransactionStateException(
+                    "A write transaction is required for file binding.");
+        }
     }
 
     private static String detectMediaType(MultipartFile upload) {

@@ -172,7 +172,7 @@ A/C 的身份、配对范围授权、在办上限、行锁协议及接入路径�
 ### 附件绑定与下载（已确认，待实现）
 
 - **写入入口**：仅 `POST /tickets`、`POST /tickets/{id}/comments`、`POST /tickets/{id}/repair-results` 接受 `attachmentIds`；缺省或空数组表示无附件，领取、指派/转派、优先级和验收不接受附件。每次写入最多 5 个不重复的 UUID，合计字节数按 `stored_file.size_bytes` 不超过 100 MiB。文件必须存在、由当前操作者上传且尚未绑定；否则返回 400 `VALIDATION_FAILED`，上传者不符返回 403 `ACCESS_DENIED`。单张 50 MiB 与 JPEG/PNG/WebP 实际内容校验在 `POST /files` 完成，绑定时不重复解码。
-- **事务与投影**：绑定与业务写入在同一事务内完成，锁顺序为现有配置 → 账号 → 区域 → 类别 → 工单，再按 fileId 升序锁定 `stored_file` 行；任何失败整单回滚，已上传文件保持未绑定可重新选用，锁超时沿用 409 `TICKET_LOCK_CONFLICT`。`TicketDetail.attachmentIds` 返回绑定到该工单本身的附件，`Comment.attachmentIds` 与结果 `attachmentIds` 返回各自附件，均按 `created_at, file_id` 升序；其他投影不出现附件 ID。上传仍为独立 `POST /files`；AI 草稿/查重不读写附件，也不阻止无附件提交。共享关联表 `fixhere.ticket_attachment` 由 C 通过 V5 迁移维护，A 只提供文件元信息、绑定性校验与受保护字节。
+- **事务与投影**：绑定与业务写入在同一事务内完成，锁顺序为现有配置 → 账号 → 区域 → 类别 → 工单，再按 fileId 升序锁定 `stored_file` 行；任何失败整单回滚，已上传文件保持未绑定可重新选用，锁超时沿用 409 `TICKET_LOCK_CONFLICT`。`TicketDetail.attachmentIds` 返回绑定到该工单本身的附件，`Comment.attachmentIds` 与结果 `attachmentIds` 返回各自附件，均按 `created_at, file_id` 升序；其他投影不出现附件 ID。上传仍为独立 `POST /files`；AI 草稿/查重不读写附件，也不阻止无附件提交。共享关联表 `fixhere.ticket_attachment` 由 C 通过 V5 迁移维护，A 只提供文件元信息、绑定性校验与受保护字节。A 侧的 `requireBindable` / `bindFiles` / `requireBoundFile` 已落地（见 [A-IMP-001](docs/ai4se/A-IMP-001-attachment-binding.md)），B/C 场景接入与联调仍待完成；本小节的端点在两端接入前不应视为可用。
 - **下载与权限**：`GET /tickets/{id}/attachments/{fileId}` 复用完整业务访问权限（报修人、当前处理人、本区域管理员、合资格维修人员及账号仍有效的历史处理人）；文件须已绑定到该工单下的工单、评论或维修结果，否则统一返回 404 `RESOURCE_NOT_FOUND`，不区分不存在与无权访问。关注者、无关账号、无工单权限的系统管理员及已封禁账号不可下载；历史查看不授予写权限。既有 `GET /files/{id}` 权限不变，工单附件不通过该路径提供。
 - **历史保留**：每条维修结果独立保存其附件，退回再提交不覆盖旧结果及旧附件；转派、撤权、封禁不删除附件或绑定关系，区域/类别停用仅按既有规则冻结流程写入。未绑定文件的清理/保留与累计配额仍待 SRS §9 确认。
 

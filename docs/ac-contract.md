@@ -62,6 +62,14 @@ C 的判断沿用 SRS：
 | `void lockActiveReferences(UUID areaId, UUID categoryId)` | 在同一事务中先共享锁定区域、再共享锁定类别的稳定行，并检查有效性；用于创建、分配及状态流转，不作为历史查看的前置条件 |
 | `findEligibleTechnicians(areaId, categoryId, page, size)` | 返回分页 TechnicianOption；必须满足有效账号、维修职责和精确配对资格。C 在调用前检查操作者有该区域管理权 |
 
+文件层接口（2026-12-16 已落地，供 B/C 的附件场景接入，详见 §10）：
+
+| A 提供的调用 | 约定 |
+| --- | --- |
+| `void requireBindable(UUID fileId, UUID actorId)` | 要求已有写事务；`PESSIMISTIC_WRITE` 锁 `stored_file` 行至提交，仅上传者可绑定、已绑定拒绝；非上传者 `403 ACCESS_DENIED`，不存在/已绑定 `400 VALIDATION_FAILED` |
+| `void bindFiles(Collection<UUID> fileIds, UUID actorId)` | 要求已有写事务；先校验 1–5 张、去重、合计 ≤100 MiB，再按 fileId 升序逐行加锁绑定，任一失败随外层事务全部回滚 |
+| `StoredFile requireBoundFile(UUID fileId)` | 只读；仅校验存在且 `bound=true`，不做文件所有权判断。**调用方必须先用工单读取权限校验**，否则返回 `404 RESOURCE_NOT_FOUND`；不新增公开下载路由，`GET /files/{id}` 权限不放宽 |
+
 附加约束：
 
 - 上述加锁调用加入 C 的外层事务，不使用 `REQUIRES_NEW`，不在方法返回时提交；无事务时应失败，不能假装加锁成功。
