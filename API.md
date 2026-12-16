@@ -33,7 +33,7 @@ A 已开放（均相对 `/api/v1`）：`GET /auth/csrf`、`POST /auth/login`、`
 | `PUT /tickets/{id}/follow`、`DELETE /tickets/{id}/follow` | 关注与取消关注均可重复执行，成功返回 204，不改变工单版本。 |
 | `GET /ticket-summaries`、`GET /ticket-summaries/{id}` | 有效账号可读脱敏摘要。列表加 `following=true` 只看本人关注，默认显示全部。 |
 
-列表、详情和摘要补充 `areaName` 和 `categoryName`。详情返回 `canComment`，评论返回 `mine`，摘要返回 `following`。摘要的 `safeSummary` 目前为 null。标题限 100 字，位置 300 字，原始描述、正式描述与评论各 5000 字。工单附件绑定接入前请省略 `attachmentIds` 或传空数组。非空附件列表、写入服务端专属字段及无效引用返回 400 `VALIDATION_FAILED`。
+列表、详情和摘要补充 `areaName` 和 `categoryName`。详情返回 `canComment`，评论返回 `mine`，摘要返回 `following`。摘要的 `safeSummary` 目前为 null。标题限 100 字，位置 300 字，原始描述、正式描述与评论各 5000 字。工单附件的请求、绑定和下载规则见下方“工单契约”及 [附件契约](docs/ac-contract.md#10-附件绑定与受控下载已确认2026-12-16)；该能力尚待 A/B/C 实现，落地前调用方应省略 `attachmentIds` 或传空数组，非空列表当前返回 400 `VALIDATION_FAILED`。
 
 暂按同一区域未关闭工单查重，先按地点、故障特征及时间排序，最多发送 20 份候选摘要。模型只能引用本次请求的候选及类别下标。查重结果可能遗漏或误报，不能拦截提交。候选摘要不含他人工单原文。当前输入和区域说明采用规则脱敏，仍请避免填写个人信息。
 
@@ -120,11 +120,11 @@ A/C 的身份、配对范围授权、在办上限、行锁协议及接入路径�
 
 ## 工单契约（SRS 0.3）
 
-以下路径均相对于 `/api/v1`。职责与限制以 [SRS](docs/SRS.md) 为准，B 的文字报修与下表 C 流转接口均已实现。字段以 OpenAPI 为准；结果的 `attachmentIds` 当前始终为空，写入非空列表返回 400。
+以下路径均相对于 `/api/v1`。职责与限制以 [SRS](docs/SRS.md) 为准，B 的文字报修与下表 C 流转接口均已实现。字段以 OpenAPI 为准。附件绑定与工单范围下载已确认契约（[ac-contract](docs/ac-contract.md) §10），尚待 A/B/C 实现；实现前调用方应省略 `attachmentIds` 或传空数组，当前非空列表返回 400 `VALIDATION_FAILED`。
 
 ### 请求与响应
 
-- **创建请求**：`areaId`、`categoryId`、`title`、`originalDescription`、`description`、`locationText` 必填；`attachmentIds` 可省略，默认空列表。身份、状态、优先级、版本和时间由后端设置，不允许客户端赋值。
+- **创建请求**：`areaId`、`categoryId`、`title`、`originalDescription`、`description`、`locationText` 必填；`attachmentIds` 可省略，默认空列表，按附件契约接受 0–5 个本人上传且尚未绑定的文件 ID。身份、状态、优先级、版本和时间由后端设置，不允许客户端赋值。
 - **TicketState**：`id`、`status`、`priority`、`assigneeId`、`pendingRepairResultId`、`version`、`updatedAt`；可空 ID 以 null 表达。
 - **TicketDetail**：包含 SRS 4.1 的工单字段、报修 `attachmentIds` 和可空 `pendingRepairResult`。当前结果包含 `id/ticketId/submittedById/description/createdAt/attachmentIds`；历史结果、事件和评论独立分页。
 - **TicketListItem**：`id/title/areaId/categoryId/status/priority/assigneeId/version/createdAt/updatedAt`，用于已有完整业务访问权限的列表。
@@ -154,19 +154,27 @@ A/C 的身份、配对范围授权、在办上限、行锁协议及接入路径�
 | GET `/tickets/{id}/events` | C | 完整业务访问权限；分页 | 200 分页 TicketEvent |
 | GET `/tickets/{id}/comments` | B | 完整业务访问权限；分页 | 200 分页 Comment |
 | POST `/tickets/{id}/comments` | B | `content`，可选 `attachmentIds`；验证评论资格 | 201 Comment |
+| GET `/tickets/{id}/attachments/{fileId}` | C | 完整业务访问权限；文件须绑定到该工单下的任一对象 | 200 图片字节，媒体类型按存储元信息，`Content-Disposition` 使用原始文件名 |
 | PUT / DELETE `/tickets/{id}/follow` | B | 当前账号关注/取消关注，可访问脱敏摘要即可 | 204，无响应体 |
 | GET `/ticket-summaries` | B | 脱敏列表；列表参数 | 200 分页 TicketSummary |
 | GET `/ticket-summaries/{id}` | B | 脱敏详情 | 200 TicketSummary |
 
 `decision` 仅为 ACCEPT / REJECT。指派、转派和退回原因必填；管理员验收通过依据必填；优先级调整原因可空。所有写接口仍要求 Session 与 CSRF。关注不授予完整详情或验收权限；不提供通用修改状态或已提交报修字段的 PATCH 接口。
 
-原处理人账号仍有效时，在转派或撤销维修资格后保留该单历史访问权，覆盖完整详情、结果、事件、评论和受控附件；该路径不额外授予写权限，B/C 及文件模块须复用同一判断。账号封禁后本人及旧 Session 均被拒绝，但不要求原处理人/结果提交人仍有效才能由其他有权限人员转派或验收。
+原处理人账号仍有效时，在转派或撤销维修资格后保留该单历史访问权，覆盖完整详情、结果、事件、评论和受控附件（通过 `GET /tickets/{id}/attachments/{fileId}`）；该路径不额外授予写权限，B/C 及文件模块须复用同一判断。账号封禁后本人及旧 Session 均被拒绝，但不要求原处理人/结果提交人仍有效才能由其他有权限人员转派或验收。
 
 创建、领取、指派/转派、提交维修结果和验收通过/退回均要求区域与类别有效。任一引用停用时，新报修返回 400 VALIDATION_FAILED，现有工单分配/流转返回 409 INVALID_TICKET_STATE，并安全说明停用原因；不改变已有状态、处理人、待验收指针或在办计数。停用不阻止有权限者查看历史，非流程操作仍按原规则执行。
 
 所有流转写入会按协作协议获取行锁，并在锁后重查身份、资格与版本。锁等待最多 5 秒，超时返回 409 `TICKET_LOCK_CONFLICT`；不自动重放写请求，客户端应保留输入、刷新后核对。结果提交返回的 `repairResultId` 指向新结果，其余流转返回该附加字段为 null；版本与更新时间来自事务内 flush 后的工单。重复设置相同优先级仍生成一条操作事件并推进版本。
 
 历史结果、事件和评论默认按 `createdAt`（事件为 `occurredAt`）升序、ID 升序分页，不套用工单优先级排序。
+
+### 附件绑定与下载（已确认，待实现）
+
+- **写入入口**：仅 `POST /tickets`、`POST /tickets/{id}/comments`、`POST /tickets/{id}/repair-results` 接受 `attachmentIds`；缺省或空数组表示无附件，领取、指派/转派、优先级和验收不接受附件。每次写入最多 5 个不重复的 UUID，合计字节数按 `stored_file.size_bytes` 不超过 100 MiB。文件必须存在、由当前操作者上传且尚未绑定；否则返回 400 `VALIDATION_FAILED`，上传者不符返回 403 `ACCESS_DENIED`。单张 50 MiB 与 JPEG/PNG/WebP 实际内容校验在 `POST /files` 完成，绑定时不重复解码。
+- **事务与投影**：绑定与业务写入在同一事务内完成，锁顺序为现有配置 → 账号 → 区域 → 类别 → 工单，再按 fileId 升序锁定 `stored_file` 行；任何失败整单回滚，已上传文件保持未绑定可重新选用，锁超时沿用 409 `TICKET_LOCK_CONFLICT`。`TicketDetail.attachmentIds` 返回绑定到该工单本身的附件，`Comment.attachmentIds` 与结果 `attachmentIds` 返回各自附件，均按 `created_at, file_id` 升序；其他投影不出现附件 ID。上传仍为独立 `POST /files`；AI 草稿/查重不读写附件，也不阻止无附件提交。共享关联表 `fixhere.ticket_attachment` 由 C 通过 V5 迁移维护，A 只提供文件元信息、绑定性校验与受保护字节。
+- **下载与权限**：`GET /tickets/{id}/attachments/{fileId}` 复用完整业务访问权限（报修人、当前处理人、本区域管理员、合资格维修人员及账号仍有效的历史处理人）；文件须已绑定到该工单下的工单、评论或维修结果，否则统一返回 404 `RESOURCE_NOT_FOUND`，不区分不存在与无权访问。关注者、无关账号、无工单权限的系统管理员及已封禁账号不可下载；历史查看不授予写权限。既有 `GET /files/{id}` 权限不变，工单附件不通过该路径提供。
+- **历史保留**：每条维修结果独立保存其附件，退回再提交不覆盖旧结果及旧附件；转派、撤权、封禁不删除附件或绑定关系，区域/类别停用仅按既有规则冻结流程写入。未绑定文件的清理/保留与累计配额仍待 SRS §9 确认。
 
 ### 工单列表参数
 
