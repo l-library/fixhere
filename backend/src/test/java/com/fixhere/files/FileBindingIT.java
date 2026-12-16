@@ -51,6 +51,11 @@ class FileBindingIT {
     void fixture() {
         uploader = UUID.randomUUID();
         fileId = UUID.randomUUID();
+        // stored_file.uploader_id has an FK to fixhere.account, so create the uploader first.
+        jdbc.update("""
+                insert into fixhere.account(id,username,display_name,password_hash,created_at,updated_at)
+                values (?,?,'上传者','unused',now(),now())
+                """, uploader, "uploader_" + uploader);
         jdbc.update("""
                 insert into fixhere.stored_file(id,storage_key,original_name,media_type,size_bytes,uploader_id,bound,created_at)
                 values (?,?,'a.png','image/png',1024,?,false,now())
