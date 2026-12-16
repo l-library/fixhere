@@ -7,6 +7,14 @@ import static com.fixhere.tickets.TicketAttachments.OwnerKind.TICKET;
 import com.fixhere.tickets.ReportDirectory.RepairScope;
 import com.fixhere.tickets.ReportDirectory.Reporter;
 import jakarta.persistence.EntityManager;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -44,17 +52,39 @@ class TicketViews {
 
     TicketDetail detail(Ticket t, Reporter viewer) {
         Result pending = null;
+        Set<UUID> people = new HashSet<>();
+        people.add(t.getReporterId());
+        people.add(t.getAssigneeId());
+        RepairResult result = null;
         if (t.getPendingRepairResultId() != null) {
-            var result = entities.find(RepairResult.class, t.getPendingRepairResultId());
-            pending = new Result(result.getId(), t.getId(), result.getSubmittedById(),
-                    result.getDescription(), result.getCreatedAt(), attachments.forOwner(REPAIR_RESULT, result.getId()));
+            result = entities.find(RepairResult.class, t.getPendingRepairResultId());
+            people.add(result.getSubmittedById());
         }
-        return new TicketDetail(t.getId(), t.getReporterId(), t.getAreaId(), t.getCategoryId(), t.getTitle(),
-                t.getOriginalDescription(), t.getDescription(), t.getLocationText(), t.getStatus(), t.getPriority(),
-                t.getAssigneeId(), t.getPendingRepairResultId(), t.getVersion(), t.getCreatedAt(), t.getUpdatedAt(),
-                attachments.forOwner(TICKET, t.getId()), pending,
-                viewer.areaName(t.getAreaId()), viewer.categoryName(t.getCategoryId()),
-                canComment(t, viewer));
+        var names = displayNames(people);
+        if (result != null) {
+            pending = new Result(result.getId(), t.getId(), result.getSubmittedById(),
+                    nameOf(names, result.getSubmittedById()), result.getDescription(), result.getCreatedAt(),
+                    attachments.forOwner(REPAIR_RESULT, result.getId()));
+        }
+        return new TicketDetail(t.getId(), t.getReporterId(), nameOf(names, t.getReporterId()),
+                t.getAreaId(), t.getCategoryId(), t.getTitle(), t.getOriginalDescription(), t.getDescription(),
+                t.getLocationText(), t.getStatus(), t.getPriority(), t.getAssigneeId(),
+                nameOf(names, t.getAssigneeId()), t.getPendingRepairResultId(), t.getVersion(),
+                t.getCreatedAt(), t.getUpdatedAt(), attachments.forOwner(TICKET, t.getId()), pending,
+                viewer.areaName(t.getAreaId()), viewer.categoryName(t.getCategoryId()), canComment(t, viewer));
+    }
+
+    Map<UUID, String> displayNames(Collection<UUID> ids) {
+        var unique = ids.stream().filter(Objects::nonNull).distinct().toList();
+        if (unique.isEmpty()) return Map.of();
+        return jdbc.sql("select id, display_name from fixhere.account where id in (:ids)")
+                .param("ids", unique)
+                .query((rs, row) -> Map.entry(rs.getObject("id", UUID.class), rs.getString("display_name")))
+                .list().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+    static String nameOf(Map<UUID, String> names, UUID id) {
+        return id == null ? null : names.getOrDefault(id, "未知用户");
     }
 
     Summary summary(Ticket t, Reporter viewer) {

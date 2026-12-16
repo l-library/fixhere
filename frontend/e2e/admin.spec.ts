@@ -47,7 +47,7 @@ test('system admins can navigate, maintain backgrounds, replace duties and confi
     await page.locator('.ant-select-dropdown:visible').getByText(label, { exact: true }).click();
     await page.keyboard.press('Escape');
   }
-  await select('职责', '维修职责');
+  await select('职责', '维修人员');
   await select('维修范围（区域 × 类别）', `${areaName} · ${categoryName}`);
   await select('管理区域', areaName);
   await page.getByRole('button', { name: /创建账号/ }).click();

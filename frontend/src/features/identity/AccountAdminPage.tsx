@@ -4,11 +4,12 @@ import { identityApi, type AccountSummary, type Role } from './api';
 import { listAreas, listCategories } from '../locations/api';
 import { ReportHeader } from '../reporting/ReportHeader';
 
-const ROLE_OPTIONS: { label: string; value: Role }[] = [
-  { label: '维修职责', value: 'TECHNICIAN' },
-  { label: '区域管理职责', value: 'AREA_ADMIN' },
-  { label: '系统管理职责', value: 'SYSTEM_ADMIN' },
-];
+const ROLE_LABELS: Record<Role, string> = {
+  TECHNICIAN: '维修人员',
+  AREA_ADMIN: '区域管理员',
+  SYSTEM_ADMIN: '系统管理员',
+};
+const ROLE_OPTIONS = (Object.keys(ROLE_LABELS) as Role[]).map(value => ({ label: ROLE_LABELS[value], value }));
 
 interface LocationOption { id: string; name: string }
 interface AccountForm {
@@ -170,10 +171,19 @@ export function AccountAdminPage() {
               { title: '显示名称', dataIndex: 'displayName' },
               {
                 title: '职责', dataIndex: 'roles', key: 'roles',
-                render: (roles: Role[]) => roles.map(role => <Tag key={role}>{role}</Tag>),
+                render: (roles: Role[]) => roles.length
+                  ? roles.map(role => <Tag key={role}>{ROLE_LABELS[role]}</Tag>)
+                  : <Typography.Text type="secondary">普通报修用户</Typography.Text>,
               },
               { title: '维修范围', dataIndex: 'scopes', key: 'scopes',
-                render: (scopes: AccountSummary['scopes']) => `${scopes.length} 项` },
+                render: (scopes: AccountSummary['scopes']) => scopes.length
+                  ? scopes.map(scope => `${areas.find(area => area.id === scope.areaId)?.name ?? '已停用区域'} · ${
+                    categories.find(category => category.id === scope.categoryId)?.name ?? '已停用类别'}`).join('；')
+                  : <Typography.Text type="secondary">无</Typography.Text> },
+              { title: '管理区域', dataIndex: 'managedAreas', key: 'managedAreas',
+                render: (ids: string[]) => ids.length
+                  ? ids.map(id => areas.find(area => area.id === id)?.name ?? '已停用区域').join('、')
+                  : <Typography.Text type="secondary">无</Typography.Text> },
               {
                 title: '状态', dataIndex: 'enabled', key: 'enabled',
                 render: (enabled: boolean) => <Tag color={enabled ? 'green' : 'red'}>{enabled ? '有效' : '已停用'}</Tag>,

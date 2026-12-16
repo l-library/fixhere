@@ -136,6 +136,13 @@ class IdentityReportingIT {
                 Integer.class, UUID.fromString(id))).isEqualTo(1);
         mutate(post("/api/v1/tickets/" + id + "/comments"), session, Map.of("content", "补充位置"))
                 .andExpect(status().isCreated());
+        mvc.perform(get("/api/v1/tickets/" + id).session(session)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.reporterName").value("普通账号"))
+                .andExpect(jsonPath("$.areaName").value("测试区域"))
+                .andExpect(jsonPath("$.categoryName").value("测试类别"));
+        mvc.perform(get("/api/v1/tickets/" + id + "/comments").session(session)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].authorName").value("普通账号"))
+                .andExpect(jsonPath("$.items[0].mine").value(true));
         mutate(put("/api/v1/tickets/" + id + "/follow"), reporter, null).andExpect(status().isNoContent());
         mvc.perform(get("/api/v1/ticket-summaries/" + id).session(reporter)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.following").value(true));

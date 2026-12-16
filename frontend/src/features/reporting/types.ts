@@ -25,10 +25,13 @@ export interface Reminder {
 }
 export interface TicketDetail extends TicketListItem, ReportInput {
   reporterId: string;
+  reporterName: string;
+  assigneeName: string | null;
   attachmentIds: string[];
   pendingRepairResultId: string | null;
   pendingRepairResult: {
-    id: string; ticketId: string; description: string; submittedById: string; createdAt: string; attachmentIds: string[];
+    id: string; ticketId: string; description: string; submittedById: string; submittedByName: string;
+    createdAt: string; attachmentIds: string[];
   } | null;
   canComment: boolean;
 }
@@ -36,6 +39,7 @@ export interface Comment {
   id: string;
   ticketId: string;
   authorId: string;
+  authorName: string;
   content: string;
   mine: boolean;
   createdAt: string;

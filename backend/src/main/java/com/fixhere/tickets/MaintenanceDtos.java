@@ -3,6 +3,7 @@ package com.fixhere.tickets;
 import jakarta.validation.constraints.*;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 final class MaintenanceDtos {
@@ -28,13 +29,20 @@ final class MaintenanceDtos {
                     ticket.getPendingRepairResultId(), ticket.getVersion(), ticket.getUpdatedAt(), result);
         }
     }
-    record Event(UUID id, UUID ticketId, TicketEventType type, UUID actorId, Instant occurredAt,
-                 TicketStatus fromStatus, TicketStatus toStatus, UUID previousAssigneeId, UUID assigneeId,
-                 UUID repairResultId, TicketPriority previousPriority, TicketPriority priority, String reason) {
-        static Event of(TicketEvent event) {
+    record Event(UUID id, UUID ticketId, TicketEventType type, UUID actorId, String actorName, Instant occurredAt,
+                 TicketStatus fromStatus, TicketStatus toStatus, UUID previousAssigneeId, String previousAssigneeName,
+                 UUID assigneeId, String assigneeName, UUID repairResultId, TicketPriority previousPriority,
+                 TicketPriority priority, String reason) {
+        static Event of(TicketEvent event, Map<UUID, String> names) {
             return new Event(event.getId(), event.getTicketId(), event.getType(), event.getActorId(),
-                    event.getOccurredAt(), event.getFromStatus(), event.getToStatus(), event.getPreviousAssigneeId(),
-                    event.getAssigneeId(), event.getRepairResultId(), event.getPreviousPriority(), event.getPriority(), event.getReason());
+                    name(names, event.getActorId()), event.getOccurredAt(), event.getFromStatus(), event.getToStatus(),
+                    event.getPreviousAssigneeId(), name(names, event.getPreviousAssigneeId()),
+                    event.getAssigneeId(), name(names, event.getAssigneeId()), event.getRepairResultId(),
+                    event.getPreviousPriority(), event.getPriority(), event.getReason());
         }
+    }
+
+    private static String name(Map<UUID, String> names, UUID id) {
+        return id == null ? null : names.getOrDefault(id, "未知用户");
     }
 }

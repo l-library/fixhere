@@ -140,10 +140,10 @@ A/C 的身份、配对范围授权、在办上限、行锁协议及接入路径�
 
 - **创建请求**：`areaId`、`categoryId`、`title`、`originalDescription`、`description`、`locationText` 必填；`attachmentIds` 可省略，默认空列表，按附件契约接受 0–5 个本人上传且尚未绑定的文件 ID。身份、状态、优先级、版本和时间由后端设置，不允许客户端赋值。
 - **TicketState**：`id`、`status`、`priority`、`assigneeId`、`pendingRepairResultId`、`version`、`updatedAt`；可空 ID 以 null 表达。
-- **TicketDetail**：包含 SRS 4.1 的工单字段、报修 `attachmentIds` 和可空 `pendingRepairResult`。当前结果包含 `id/ticketId/submittedById/description/createdAt/attachmentIds`；历史结果、事件和评论独立分页。
-- **TicketListItem**：`id/title/areaId/categoryId/status/priority/assigneeId/version/createdAt/updatedAt`，用于已有完整业务访问权限的列表。
-- **TicketSummary**：`id/areaId/categoryId/status/priority/createdAt/updatedAt` 及可空 `safeSummary`。摘要文本须经脱敏，不直接映射标题或描述；不含报修人/处理人身份、联系方式、原始或正式描述、沟通、附件 ID 和内部事件。
-- **RepairResult** 和 **TicketEvent** 的字段见 SRS 4.2；评论返回 `id/ticketId/authorId/content/createdAt/attachmentIds`。仅满足完整业务访问权限的用户可读取这些记录。
+- **TicketDetail**：包含 SRS 4.1 的工单字段、报修 `attachmentIds` 和可空 `pendingRepairResult`；另返回 `reporterName`、`assigneeName`、`areaName`、`categoryName`。当前结果包含 `id/ticketId/submittedById/submittedByName/description/createdAt/attachmentIds`；历史结果、事件和评论独立分页。
+- **TicketListItem**：`id/title/areaId/categoryId/status/priority/assigneeId/version/createdAt/updatedAt` 及 `areaName/categoryName`，用于已有完整业务访问权限的列表。
+- **TicketSummary**：`id/areaId/categoryId/status/priority/createdAt/updatedAt` 及可空 `safeSummary`、`areaName/categoryName`。摘要文本须经脱敏，不直接映射标题或描述；不含报修人/处理人身份、联系方式、原始或正式描述、沟通、附件 ID 和内部事件。
+- **RepairResult** 和 **TicketEvent** 的字段见 SRS 4.2，另返回各自身份显示名：`RepairResult.submittedByName`、`TicketEvent.actorName/previousAssigneeName/assigneeName`。评论返回 `id/ticketId/authorId/authorName/content/createdAt/attachmentIds/mine`。显示名取账号当前 `display_name`，缺失账号回退为“未知用户”；仅满足完整业务访问权限的用户可读取这些记录。
 
 维修页面入口为 `/maintenance/pool`、`/maintenance/assigned`、`/maintenance/managed`、`/maintenance/tickets/{id}`；报修人可从本人详情进入验收。`GET /tickets/assignee-options?areaId=...&categoryId=...&page=0&size=20` 返回本区域管理员可选的分页 `id/displayName`，候选不保证有剩余名额，写入时重新校验。
 

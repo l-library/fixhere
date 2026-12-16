@@ -32,8 +32,9 @@ export async function uploadAttachments(files: File[]): Promise<UploadedFile[]> 
   return await response.json() as UploadedFile[];
 }
 export interface Event {
-  id: string; type: string; actorId: string; occurredAt: string; fromStatus: Status | null; toStatus: Status;
-  previousAssigneeId: string | null; assigneeId: string | null; repairResultId: string | null;
+  id: string; type: string; actorId: string; actorName: string; occurredAt: string; fromStatus: Status | null; toStatus: Status;
+  previousAssigneeId: string | null; previousAssigneeName: string | null;
+  assigneeId: string | null; assigneeName: string | null; repairResultId: string | null;
   previousPriority: Priority | null; priority: Priority | null; reason: string | null;
 }
 const path = (id: string, action: string) => `/tickets/${encodeURIComponent(id)}/${action}`;

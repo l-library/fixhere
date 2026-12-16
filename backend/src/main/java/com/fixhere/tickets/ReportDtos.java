@@ -40,13 +40,14 @@ final class ReportDtos {
     record TicketListItem(UUID id, String title, UUID areaId, UUID categoryId, TicketStatus status,
                           TicketPriority priority, UUID assigneeId, long version, Instant createdAt, Instant updatedAt,
                           String areaName, String categoryName) {}
-    record Result(UUID id, UUID ticketId, UUID submittedById, String description, Instant createdAt, List<UUID> attachmentIds) {}
-    record TicketDetail(UUID id, UUID reporterId, UUID areaId, UUID categoryId, String title,
+    record Result(UUID id, UUID ticketId, UUID submittedById, String submittedByName, String description,
+                  Instant createdAt, List<UUID> attachmentIds) {}
+    record TicketDetail(UUID id, UUID reporterId, String reporterName, UUID areaId, UUID categoryId, String title,
                         String originalDescription, String description, String locationText,
-                        TicketStatus status, TicketPriority priority, UUID assigneeId, UUID pendingRepairResultId,
-                        long version, Instant createdAt, Instant updatedAt, List<UUID> attachmentIds,
+                        TicketStatus status, TicketPriority priority, UUID assigneeId, String assigneeName,
+                        UUID pendingRepairResultId, long version, Instant createdAt, Instant updatedAt, List<UUID> attachmentIds,
                         Result pendingRepairResult, String areaName, String categoryName, boolean canComment) {}
-    record Comment(UUID id, UUID ticketId, UUID authorId, String content, Instant createdAt,
+    record Comment(UUID id, UUID ticketId, UUID authorId, String authorName, String content, Instant createdAt,
                    List<UUID> attachmentIds, boolean mine) {}
     // Separate projection: follows and AI matches never reveal user text, identities or attachments.
     record Summary(UUID id, UUID areaId, UUID categoryId, TicketStatus status, TicketPriority priority,

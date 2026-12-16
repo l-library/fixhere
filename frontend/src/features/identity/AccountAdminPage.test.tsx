@@ -7,7 +7,7 @@ import * as locations from '../locations/api';
 vi.mock('../reporting/ReportHeader', () => ({ ReportHeader: () => null }));
 
 const account: AccountSummary = {
-  id: 'existing', username: 'existing', displayName: '维修人员', enabled: true,
+  id: 'existing', username: 'existing', displayName: '张师傅', enabled: true,
   roles: ['TECHNICIAN'], scopes: [{ areaId: 'a', categoryId: 'c' }], managedAreas: ['a'],
 };
 
@@ -33,7 +33,7 @@ describe('账号管理', () => {
     fireEvent.change(screen.getByLabelText('用户名'), { target: { value: 'newuser' } });
     fireEvent.change(screen.getByLabelText('显示名称'), { target: { value: '新维修人员' } });
     fireEvent.change(screen.getByLabelText('初始密码'), { target: { value: 'test-password' } });
-    await select('职责', '维修职责');
+    await select('职责', '维修人员');
     await select('维修范围（区域 × 类别）', '图书馆 · 照明');
     await select('管理区域', '教学楼');
     fireEvent.submit(screen.getByRole('form', { name: '创建账号' }));
@@ -49,14 +49,14 @@ describe('账号管理', () => {
     render(<AccountAdminPage />);
     fireEvent.click(await screen.findByRole('button', { name: '编辑 existing 的职责与范围' }));
     const form = screen.getByRole('form', { name: '编辑账号职责与范围' });
-    expect(within(form).getByText('维修职责')).toBeVisible();
+    expect(within(form).getByText('维修人员')).toBeVisible();
     expect(within(form).getByText('教学楼 · 照明')).toBeVisible();
     expect(within(form).getByText('教学楼')).toBeVisible();
     expect(screen.queryByLabelText('初始密码')).not.toBeInTheDocument();
     for (const name of ['职责', '维修范围（区域 × 类别）', '管理区域']) {
       fireEvent.keyDown(screen.getByRole('combobox', { name }), { key: 'Backspace', code: 'Backspace' });
     }
-    await select('职责', '区域管理职责');
+    await select('职责', '区域管理员');
     await select('维修范围（区域 × 类别）', '图书馆 · 照明');
     await select('管理区域', '图书馆');
     fireEvent.submit(form);
@@ -64,6 +64,12 @@ describe('账号管理', () => {
       roles: ['AREA_ADMIN'], scopes: [{ areaId: 'b', categoryId: 'c' }], managedAreas: ['b'],
     }));
     expect(await screen.findByText('账号职责与范围已保存')).toBeVisible();
+    const tableRow = screen.getByText('existing').closest('tr');
+    expect(tableRow).not.toBeNull();
+    expect(within(tableRow!).getByText('维修人员')).toBeVisible();
+    expect(within(tableRow!).queryByText('维修职责')).not.toBeInTheDocument();
+    expect(within(tableRow!).getByText('教学楼 · 照明')).toBeVisible();
+    expect(within(tableRow!).getByText('教学楼')).toBeVisible();
     expect(screen.getByRole('form', { name: '创建账号' })).toBeVisible();
   });
 

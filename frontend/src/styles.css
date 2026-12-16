@@ -136,4 +136,11 @@ a { color: var(--brand); text-underline-offset: 4px; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 20px; }
 .inline-form { margin: 16px 0; max-width: 100%; }
 .inline-form .ant-space-item, .inline-form select { max-width: 100%; }
+.map-help { margin: 8px 0; color: var(--muted); font-size: 13px; }
+.map-picker { position: relative; display: block; width: min(100%, 760px); padding: 0; margin: 12px 0 18px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #f7f9fd; cursor: crosshair; line-height: 0; }
+.map-picker img { display: block; width: 100%; height: auto; user-select: none; }
+.map-picker:hover { border-color: #b9c8fb; }
+.map-picker:disabled { cursor: wait; opacity: .7; }
+.map-marker { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--brand); border: 2px solid #fff; box-shadow: 0 0 0 2px rgba(51, 94, 245, .25); pointer-events: none; }
+.map-marker-draft { width: 16px; height: 16px; margin: -8px 0 0 -8px; background: #f08a24; box-shadow: 0 0 0 3px rgba(240, 138, 36, .25); }
 @media (max-width: 680px) { .page { padding: 22px 18px; } }

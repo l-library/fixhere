@@ -16,7 +16,7 @@ function Messages({ data }: { data: Page<Comment> }) {
     <ol ref={history} className="record-history" aria-live="polite" aria-label="沟通记录" tabIndex={0}>
       {data.items.map(comment => (
         <li key={comment.id} className={comment.mine ? 'is-mine' : undefined}>
-          <div><strong>{comment.mine ? '我' : '工单参与者'}</strong><SubmittedAt value={comment.createdAt} /></div>
+          <div><strong>{comment.mine ? '我' : comment.authorName}</strong><SubmittedAt value={comment.createdAt} /></div>
           <p>{comment.content}</p>
           <ReportPhotoLinks ticketId={comment.ticketId} fileIds={comment.attachmentIds} label="补充图片附件" />
         </li>

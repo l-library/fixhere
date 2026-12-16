@@ -20,9 +20,9 @@ const summary: TicketSummary = {
   ...metadata, id: 'existing', status: 'IN_PROGRESS', following: false, safeSummary: '照明异常',
 };
 const ticket: TicketDetail = {
-  ...metadata, id: 'mine', status: 'UNCLAIMED', title: '灯管闪烁', reporterId: 'user', version: 0,
+  ...metadata, id: 'mine', status: 'UNCLAIMED', title: '灯管闪烁', reporterId: 'user', reporterName: '报修同学', version: 0,
   originalDescription: '阅览室灯闪', description: '阅览室灯闪', locationText: '东侧', canComment: true,
-  pendingRepairResultId: null, pendingRepairResult: null, attachmentIds: [], assigneeId: null,
+  pendingRepairResultId: null, pendingRepairResult: null, attachmentIds: [], assigneeId: null, assigneeName: null,
 };
 const emptyComments: Page<Comment> = { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
 const suggestion: Suggestion = {
@@ -292,7 +292,7 @@ describe('校园设施报修', () => {
   it('opens own details and reloads the last comment page without changing ticket status', async () => {
     vi.spyOn(reports, 'mine').mockResolvedValue(page(ticket));
     vi.spyOn(reports, 'detail').mockResolvedValue(ticket);
-    const added = { id: '1', ticketId: ticket.id, authorId: 'user', content: '修好了', mine: true, createdAt: ticket.createdAt, attachmentIds: [] };
+    const added = { id: '1', ticketId: ticket.id, authorId: 'user', authorName: '报修同学', content: '修好了', mine: true, createdAt: ticket.createdAt, attachmentIds: [] };
     const comments = vi.spyOn(reports, 'comments')
       .mockResolvedValueOnce({ ...page({ ...added, id: 'old', content: '请补充位置', mine: false }), size: 1 })
       .mockResolvedValueOnce({ ...page(added), size: 1, page: 1, totalPages: 2, totalElements: 2 });
@@ -311,9 +311,9 @@ describe('校园设施报修', () => {
 
   it('finds a comment pushed onto a new page by a concurrent reply and only retries the read', async () => {
     vi.spyOn(reports, 'detail').mockResolvedValue(ticket);
-    const added = { id: '21', ticketId: ticket.id, authorId: 'user', content: '在东侧窗边', mine: true, createdAt: ticket.createdAt, attachmentIds: [] };
+    const added = { id: '21', ticketId: ticket.id, authorId: 'user', authorName: '报修同学', content: '在东侧窗边', mine: true, createdAt: ticket.createdAt, attachmentIds: [] };
     const items = Array.from({ length: 20 }, (_, i) => ({
-      ...added, id: String(i + 1), authorId: 'other', mine: false, content: `留言 ${i + 1}`,
+      ...added, id: String(i + 1), authorId: 'other', authorName: '维修人员', mine: false, content: `留言 ${i + 1}`,
     }));
     const first = { ...emptyComments, items, totalElements: 21, totalPages: 2 };
     const comment = vi.spyOn(reports, 'comment').mockResolvedValue(added);
@@ -338,7 +338,7 @@ describe('校园设施报修', () => {
 
   it('allows a former assignee to read paged history without granting comment rights', async () => {
     vi.spyOn(reports, 'detail').mockResolvedValue({ ...ticket, canComment: false });
-    const comment = { id: 'msg', ticketId: ticket.id, authorId: 'other', content: '第一条', mine: false, createdAt: ticket.createdAt, attachmentIds: [] };
+    const comment = { id: 'msg', ticketId: ticket.id, authorId: 'other', authorName: '维修人员', content: '第一条', mine: false, createdAt: ticket.createdAt, attachmentIds: [] };
     vi.spyOn(reports, 'comments').mockResolvedValueOnce({ ...page(comment), size: 1, totalPages: 2, totalElements: 2 })
       .mockResolvedValueOnce({ ...page({ ...comment, id: 'msg2', content: '第二条' }), page: 1, size: 1, totalPages: 2, totalElements: 2 });
     const user = open('/reports/mine/mine');
@@ -469,7 +469,7 @@ describe('报修和沟通图片', () => {
   it('separates submitted photos from the current repair photos on the reporter detail', async () => {
     vi.spyOn(reports, 'detail').mockResolvedValue({
       ...ticket, status: 'PENDING_ACCEPTANCE', attachmentIds: ['initial'], pendingRepairResultId: 'result',
-      pendingRepairResult: { id: 'result', ticketId: ticket.id, submittedById: 'tech', description: '已更换',
+      pendingRepairResult: { id: 'result', ticketId: ticket.id, submittedById: 'tech', submittedByName: '维修人员', description: '已更换',
         createdAt: ticket.updatedAt, attachmentIds: ['after'] },
     });
     vi.spyOn(reports, 'comments').mockResolvedValue(emptyComments);
@@ -503,7 +503,7 @@ describe('报修和沟通图片', () => {
   it('keeps failed comments, clears sent previews and links only the files returned with a comment', async () => {
     const file = photo('detail.png');
     vi.spyOn(reports, 'detail').mockResolvedValue(ticket);
-    const added = { id: '1', ticketId: ticket.id, authorId: 'user', content: '窗边', mine: true, createdAt: ticket.createdAt, attachmentIds: ['detail'] };
+    const added = { id: '1', ticketId: ticket.id, authorId: 'user', authorName: '报修同学', content: '窗边', mine: true, createdAt: ticket.createdAt, attachmentIds: ['detail'] };
     vi.spyOn(reports, 'comments').mockResolvedValueOnce(emptyComments).mockResolvedValueOnce(page(added));
     const send = vi.spyOn(reports, 'comment').mockResolvedValue(added);
     vi.spyOn(files, 'uploadFiles').mockRejectedValueOnce(new Error()).mockResolvedValueOnce([upload(file, 'detail')]);

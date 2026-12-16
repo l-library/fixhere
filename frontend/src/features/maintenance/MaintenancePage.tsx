@@ -58,15 +58,15 @@ function History({ id, kind }: { id: string; kind: 'results' | 'events' }) {
     <Load<Page<Result | Event>> key={page} load={load}>{data => <>
       {!data.items.length && <p>暂无记录。</p>}
       <ol>{data.items.map(item => <li key={item.id}>{'description' in item ? <>
-        <SubmittedAt value={item.createdAt} /><p>{item.description}</p><small>提交人：{item.submittedById}</small>
+        <SubmittedAt value={item.createdAt} /><p>{item.description}</p><small>提交人：{item.submittedByName}</small>
         <AttachmentLinks ticketId={id} fileIds={item.attachmentIds} />
       </> : <>
         <strong>{eventNames[item.type] ?? item.type}</strong> · <SubmittedAt value={item.occurredAt} />
         <p>{item.fromStatus && `${statusLabels[item.fromStatus]} → `}{statusLabels[item.toStatus]}</p>
-        {item.assigneeId && <p>处理人：{item.assigneeId}</p>}
-        {item.previousAssigneeId && item.previousAssigneeId !== item.assigneeId && <p>原处理人：{item.previousAssigneeId}</p>}
+        {item.assigneeName && <p>处理人：{item.assigneeName}</p>}
+        {item.previousAssigneeName && item.previousAssigneeId !== item.assigneeId && <p>原处理人：{item.previousAssigneeName}</p>}
         {item.priority && <p>{item.previousPriority && <><PriorityLabel value={item.previousPriority} /> → </>}<PriorityLabel value={item.priority} /></p>}
-        {item.reason && <p>{item.reason}</p>}<small>操作者：{item.actorId}</small>
+        {item.reason && <p>{item.reason}</p>}<small>操作者：{item.actorName}</small>
       </>}</li>)}</ol>
       {data.totalPages > 1 && <nav aria-label={kind === 'results' ? '维修结果分页' : '操作历史分页'}>
         <Button disabled={!page} onClick={() => setPage(n => n - 1)}>上一页记录</Button>
@@ -99,7 +99,8 @@ function WorkDetail() {
             <ReportPhotoLinks ticketId={ticket.id} fileIds={ticket.attachmentIds} label="报修图片附件" />
           </dd>
           {ticket.originalDescription !== ticket.description && <><dt>原始描述</dt><dd>{ticket.originalDescription}</dd></>}
-          <dt>当前处理人</dt><dd>{ticket.assigneeId ?? '尚未分配'}</dd>
+          <dt>报修人</dt><dd>{ticket.reporterName}</dd>
+          <dt>当前处理人</dt><dd>{ticket.assigneeName ?? '尚未分配'}</dd>
           <dt>最近更新</dt><dd><SubmittedAt value={ticket.updatedAt} /></dd>
           {ticket.pendingRepairResult && <><dt>当前待验收结果</dt><dd>
             {ticket.pendingRepairResult.description}

@@ -79,7 +79,9 @@ describe('management navigation and access', () => {
     const list = vi.spyOn(identityApi, 'listAccounts');
     const areas = vi.spyOn(locations, 'listAreas');
     renderApp(path);
-    expect(await screen.findByText('需要系统管理职责。')).toBeVisible();
+    expect(await screen.findByText('无权访问')).toBeVisible();
+    expect(screen.getByText('这个页面仅对系统管理员开放。')).toBeVisible();
+    expect(screen.getByRole('link', { name: '返回首页' })).toHaveAttribute('href', '/');
     expect(list).not.toHaveBeenCalled();
     expect(areas).not.toHaveBeenCalled();
   });

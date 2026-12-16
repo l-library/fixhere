@@ -11,16 +11,16 @@ vi.mock('./api', () => ({ maintenance: {
   claim: vi.fn(), assign: vi.fn(), repair: vi.fn(), upload: vi.fn(), accept: vi.fn(), priority: vi.fn(), candidates: vi.fn(),
 } }));
 const ticket: TicketDetail = {
-  id: 'ticket', reporterId: 'reporter', areaId: 'area', areaName: '测试区域', categoryId: 'category', categoryName: '照明',
+  id: 'ticket', reporterId: 'reporter', reporterName: '报修同学', areaId: 'area', areaName: '测试区域', categoryId: 'category', categoryName: '照明',
   title: '灯光故障', originalDescription: '灯光闪烁', description: '灯光闪烁', locationText: '走廊',
-  status: 'UNCLAIMED', priority: 'NORMAL', assigneeId: null, version: 7,
+  status: 'UNCLAIMED', priority: 'NORMAL', assigneeId: null, assigneeName: null, version: 7,
   createdAt: '2026-12-16T00:00:00Z', updatedAt: '2026-12-16T00:00:00Z', attachmentIds: [],
   pendingRepairResultId: null, pendingRepairResult: null, canComment: true,
 };
 const me: Me = { id: 'tech', username: 'tech', displayName: '维修人员', roles: ['TECHNICIAN'],
   repairScopes: [{ areaId: 'area', categoryId: 'category' }], managedAreaIds: [] };
-const pending: TicketDetail = { ...ticket, status: 'PENDING_ACCEPTANCE', assigneeId: 'tech', pendingRepairResultId: 'current-result',
-  pendingRepairResult: { id: 'current-result', ticketId: 'ticket', submittedById: 'tech', description: '本轮修复', createdAt: ticket.updatedAt, attachmentIds: [] } };
+const pending: TicketDetail = { ...ticket, status: 'PENDING_ACCEPTANCE', assigneeId: 'tech', assigneeName: '维修人员', pendingRepairResultId: 'current-result',
+  pendingRepairResult: { id: 'current-result', ticketId: 'ticket', submittedById: 'tech', submittedByName: '维修人员', description: '本轮修复', createdAt: ticket.updatedAt, attachmentIds: [] } };
 
 const savedState: State = { id: 'ticket', status: 'CLOSED', priority: 'NORMAL', assigneeId: 'tech',
   pendingRepairResultId: null, version: 8, updatedAt: ticket.updatedAt, repairResultId: null };
