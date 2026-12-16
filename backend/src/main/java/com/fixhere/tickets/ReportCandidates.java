@@ -15,4 +15,10 @@ interface ReportCandidates extends Repository<Ticket, UUID> {
             limit 20
             """, nativeQuery = true)
     List<Ticket> candidates(UUID areaId, String location, String places, String faults);
+
+    @Query(value = """
+            select * from fixhere.ticket
+            where area_id = :areaId and status <> 'CLOSED' and id in (:ids)
+            """, nativeQuery = true)
+    List<Ticket> stillOpen(UUID areaId, List<UUID> ids);
 }

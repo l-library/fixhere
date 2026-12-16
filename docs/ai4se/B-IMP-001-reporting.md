@@ -14,7 +14,7 @@
 
 - [报修服务](../../backend/src/main/java/com/fixhere/tickets/ReportService.java) 从 [校园目录接口](../../backend/src/main/java/com/fixhere/tickets/ReportDirectory.java) 获取当前有效账号和可选项。提交与事件共用事务，不等待 AI。关注使用独立摘要，不能用关注关系取得本人详情权限。
 - [查重候选](../../backend/src/main/java/com/fixhere/tickets/ReportSuggestions.java) 仅传递类别和提取的地点、设施及故障词。[模型调用](../../backend/src/main/java/com/fixhere/ai/ReportAssistant.java) 分开处理草稿和查重，避免他人的原始描述进入草稿。输入脱敏依赖规则，未标注的人名仍可能漏识别。20 条上限、关键词和模型输出格式是本地实现选择，尚待团队评审。
-- [表单](../../frontend/src/features/reporting/ReportForm.tsx) 在编辑、提交及离开时使旧建议失效。采用草稿保留用户的原始描述。账号、地图和文件由校园模块提供，状态变化与验收由维修模块负责，尚未完成跨模块联调。
+- [表单](../../frontend/src/features/reporting/ReportForm.tsx) 在编辑、提交及离开时使旧建议失效。采用草稿保留用户的原始描述。账号、地图和文件由校园模块提供，状态变化与验收由维修模块负责。联调结果见 [B-TST-001](B-TST-001-reporting.md)。
 
 ## 初版验证记录（2026-12-14）
 
@@ -28,4 +28,4 @@
 - 为便于定位失败，在后端区分草稿与查重，日志只写阶段及受控的失败类别或 HTTP 状态码，不写请求内容、模型输出、认证信息或异常原文。使用本地替身验证了错误分类与降级行为。
 - 2026-12-14 用户反馈“已经重新连接通过”。随后本地只读核对显示校内 AI 模式已启用，应用及数据库就绪。`python3 scripts/check_demo.py --verify-only` 成功读回原工单、评论和关注摘要，两张虚构工单均保留。此次核对未发起模型推理，尚无重连后的草稿字段和查重命中记录，不能据此计算查重效果。
 - 2026-12-14 重连后，成员 B 反馈“我测试了都没有什么问题”。本轮人工试用未发现明显问题。尚未逐项记录输入、草稿和查重结果，查重准确率仍待评估。
-- 后续工作包括[查重样本](evidence/report-duplicates.md)的人工标注与评估、跨模块验收和 Docker 全套验证。
+- 2026-12-16 已在新基线上完成[人工标注与查重实测](evidence/report-duplicates.md)。跨模块人工验收和当前分支的 Docker 全套验证仍待完成。

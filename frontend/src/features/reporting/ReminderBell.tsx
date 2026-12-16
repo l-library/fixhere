@@ -1,25 +1,31 @@
 import { useEffect, useState } from 'react';
 import { BellOutlined } from '@ant-design/icons';
 import { Link } from 'react-router-dom';
-import { reports } from './api';
+import { ReportError, reports } from './api';
 
 export function ReminderBell() {
   const [count, setCount] = useState(0);
 
   useEffect(() => {
-    let active = true;
+    let timer: number | undefined;
     const controller = new AbortController();
-    const load = () => {
-      reports.reminders(0, 1, controller.signal)
-        .then(page => { if (active) setCount(page.totalElements); })
-        .catch(() => { /* Signed-out and offline headers stay usable without a reminder badge. */ });
+    const { signal } = controller;
+    const load = async () => {
+      try {
+        const page = await reports.reminders(0, 1, signal);
+        if (signal.aborted) return;
+        setCount(page.totalElements);
+      } catch (error) {
+        if (signal.aborted) return;
+        setCount(0);
+        if (error instanceof ReportError && (error.status === 401 || error.status === 403)) return;
+      }
+      timer = window.setTimeout(load, 60_000);
     };
-    load();
-    const timer = window.setInterval(load, 60_000);
+    void load();
     return () => {
-      active = false;
       controller.abort();
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
     };
   }, []);
 

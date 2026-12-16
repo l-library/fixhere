@@ -162,7 +162,7 @@
     border-radius: 16px;
   }
   .report-editor, .report-side { display: contents; }
-  .report-title-field, .form-end { order: 1; }
+  .report-title-field, .report-photos, .form-end { order: 1; }
   .report-tips { order: 2; border: 0; box-shadow: none; padding: 8px 0; }
   .assistant-image {
     float: right;

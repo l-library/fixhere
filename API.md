@@ -33,9 +33,19 @@ A 已开放（均相对 `/api/v1`）：`GET /auth/csrf`、`POST /auth/login`、`
 | `PUT /tickets/{id}/follow`、`DELETE /tickets/{id}/follow` | 关注与取消关注均可重复执行，成功返回 204，不改变工单版本。 |
 | `GET /ticket-summaries`、`GET /ticket-summaries/{id}` | 有效账号可读脱敏摘要。列表加 `following=true` 只看本人关注，默认显示全部。 |
 
-列表、详情和摘要补充 `areaName` 和 `categoryName`。详情返回 `canComment`，评论返回 `mine`，摘要返回 `following`。摘要的 `safeSummary` 目前为 null。标题限 100 字，位置 300 字，原始描述、正式描述与评论各 5000 字。工单附件的请求、绑定和下载规则见下方“工单契约”及 [附件契约](docs/ac-contract.md#10-附件绑定与受控下载已确认2026-12-16)；C 已接入维修结果图片绑定与工单范围下载，人工验收仍待完成。
+列表、详情和摘要补充 `areaName` 和 `categoryName`。详情返回 `canComment`，评论返回 `mine`，摘要返回 `following`。摘要的 `safeSummary` 只返回固定的故障短语（如“照明闪烁”）。未识别时返回 `null`，前端仍显示区域、类别与进度。标题限 100 字，位置 300 字，原始描述、正式描述与评论各 5000 字。工单附件的请求、绑定和下载规则见下方“工单契约”及 [附件契约](docs/ac-contract.md#10-附件绑定与受控下载已确认2026-12-16)。报修和评论可先调用 `POST /files` 上传，再在同一账号下分别提交本次的 `attachmentIds`。省略或传空数组即为纯文字。
 
-暂按同一区域未关闭工单查重，先按地点、故障特征及时间排序，最多发送 20 份候选摘要。模型只能引用本次请求的候选及类别下标。查重结果可能遗漏或误报，不能拦截提交。候选摘要不含他人工单原文。当前输入和区域说明采用规则脱敏，仍请避免填写个人信息。
+### 查重与提示约定
+
+以下是 [Issue #9](https://github.com/l-library/fixhere/issues/9) 的联调口径，落实 SRS 0.4 FR-07。成员 B 已指定同区域未关闭工单。其余实现细节留给团队评审，不改变 SRS 的权限和状态规则。
+
+1. 候选与新报修的 `areaId` 相同，且状态为 `UNCLAIMED`、`IN_PROGRESS` 或 `PENDING_ACCEPTANCE`。类别不作硬过滤。按位置全文相等、位置关键词命中、故障关键词命中依次优先，其后按创建时间降序、ID 升序取前 20 条。请求模型前从他人工单提取类别和白名单关键词，排除疑似敏感候选。模型不接收工单 ID、他人原文、评论和附件。当前用户输入和区域说明也会按规则脱敏，仍请避免填写个人信息。
+2. 模型查重仅接受形如 `{"matches":[{"candidate":0,"reason":"SAME_LOCATION_AND_FAULT"}]}` 的对象。下标从 0 开始且只对应本次实际发送的候选。`SAME_LOCATION_AND_FAULT` 提示地点与故障现象相近，`SAME_FIXTURE` 提示可能是同一设施。下标越界、重复、未知原因或多余字段会让本次查重不可用。草稿另行请求。
+3. 后端在模型输出校验通过后核对同方向、同量词的相对序号，明确的排次或灯杆号冲突，以及“龙头漏水”与“明确否认龙头漏水并说明管道漏水”的冲突。候选发给模型的仍是白名单词和归一化位置标记。
+   - 排号仅在双方计数起点一致或双方都未标明方向时比较。起点支持前后左右和东南西北。“倒数”按从后数处理，“从北往南数”按从北数处理。
+   - 起点不同或仅一方标明方向时，不因排号不同而剔除匹配。若起点无法识别（如“从讲台数”）或同一描述含多种排次，则跳过排号比较，也不生成该候选的排次提示。
+4. 仅当模型返回有效空列表时，后端才可能补充一条饮水设施提示。双方都须指向同楼层、同方位门、相同内外标记及左右侧的饮水点，都有开关或龙头卡住且无法出水的表述，且只能有一条符合条件的脱敏候选。无有效模型响应则不补充。
+5. 返回前按候选 ID 再核实区域和未关闭状态。前端用 `matches[].ticket` 展示脱敏摘要，用服务端预设的 `reason` 文案提醒。用户可以关注或继续新建，系统不自动合并或改写工单。查重失败时显示不可用，不能解读为没有重复。参见[样本和评价口径](docs/ai4se/evidence/report-duplicates.md)。
 
 后端须显式配置服务地址、模型和密钥才会发出请求。服务从 `FIXHERE_AI_BASE_URL` 构造 Chat Completions 地址，可填写含版本的基地址或完整 `/chat/completions` 路径。远程地址要求 HTTPS，不能包含账号、查询参数或片段。校内演示使用 `https://agi.tongji.edu.cn/v1/chat/completions`。请求使用 Bearer 认证、非流式 JSON，仅读取 `choices[0].message.content` 作为业务输出。若网关拒绝请求、超过时限或结果校验失败，相应建议不可用，系统不会切换到其他供应商。
 
@@ -118,9 +128,11 @@ A/C 的身份、配对范围授权、在办上限、行锁协议及接入路径�
 
 <a id="拟议工单契约srs-03尚未实现"></a>
 
+<a id="工单契约srs-03"></a>
+
 ## 工单契约（SRS 0.4）
 
-以下路径均相对于 `/api/v1`。职责与限制以 [SRS](docs/SRS.md) 为准，B 的报修与下表 C 流转接口均已实现。字段以 OpenAPI 为准。附件绑定与工单范围下载已按 [ac-contract](docs/ac-contract.md) §10 接入 C 的维修结果提交与读取；报修和评论的附件绑定仍按各自契约推进，调用方不应假设它们已启用。
+以下路径均相对于 `/api/v1`。职责与限制以 [SRS](docs/SRS.md) 为准，B 的报修与下表 C 流转接口均已实现。字段以 OpenAPI 为准。报修、评论和维修结果已按 [ac-contract](docs/ac-contract.md) §10 共用附件绑定与工单范围下载。
 
 ### 请求与响应
 
@@ -178,13 +190,13 @@ A/C 的身份、配对范围授权、在办上限、行锁协议及接入路径�
 - **阶段起点**：待领取为工单提交时间；处理中为最近一次 `CLAIMED/ASSIGNED/REASSIGNED/REJECTED` 事件时间，缺失时回退提交时间；待验收为当前待验收结果的提交时间。
 - **阈值与重复**：待领取 `firstReminderAt = stageStartedAt + 1 小时`、`repeatMinutes = 60`，对象为本区域管理员；处理中 `+ 4 小时`、`120` 分钟，对象为当前处理人与本区域管理员；待验收 `+ 24 小时`、`1440` 分钟，对象为报修人与本区域管理员。同一人因多重职责只显示一次。
 - **列表语义**：仅返回 `firstReminderAt <= now` 的记录，按 `firstReminderAt asc, id asc` 排序；`lastReminderAt` 为不晚于当前时间的最近一次计划提醒，`nextReminderAt = lastReminderAt + repeatMinutes`。首次到期前、换阶段或关闭后不再命中；撤权、账号停用或引用停用在下一次读取时按最新权限与引用状态过滤。
-- **站内入口**：页面 `/maintenance/reminders` 展示当前账号的到期提醒，顶部提醒标记以 `GET /reminders?page=0&size=1` 的总数显示；两者都只在用户打开页面时读取，不发送邮件、短信或后台推送。
+- **站内入口**：页面 `/maintenance/reminders` 展示当前账号的到期提醒，顶部提醒标记以 `GET /reminders?page=0&size=1` 的总数显示；登录后页头首次加载并在上次请求结束约 60 秒后刷新。会话失效或拒绝访问（401/403）时清除旧计数并停止本轮查询，网络故障时清零并稍后重试。不发送邮件、短信或后台推送。
 
 ### 附件绑定与下载（已实现，待人工验收）
 
 - **写入入口**：仅 `POST /tickets`、`POST /tickets/{id}/comments`、`POST /tickets/{id}/repair-results` 接受 `attachmentIds`；缺省或空数组表示无附件，领取、指派/转派、优先级和验收不接受附件。每次写入最多 5 个不重复的 UUID，合计字节数按 `stored_file.size_bytes` 不超过 100 MiB。文件必须存在、由当前操作者上传且尚未绑定；否则返回 400 `VALIDATION_FAILED`，上传者不符返回 403 `ACCESS_DENIED`。单张 50 MiB 与 JPEG/PNG/WebP 实际内容校验在 `POST /files` 完成，绑定时不重复解码。
-- **事务与投影**：绑定与业务写入在同一事务内完成，锁顺序为现有配置 → 账号 → 区域 → 类别 → 工单，再按 fileId 升序锁定 `stored_file` 行；任何失败整单回滚，已上传文件保持未绑定可重新选用，锁超时沿用 409 `TICKET_LOCK_CONFLICT`。`TicketDetail.attachmentIds` 返回绑定到该工单本身的附件，`Comment.attachmentIds` 与结果 `attachmentIds` 返回各自附件，均按 `created_at, file_id` 升序；其他投影不出现附件 ID。上传仍为独立 `POST /files`；AI 草稿/查重不读写附件，也不阻止无附件提交。共享关联表 `fixhere.ticket_attachment` 由 C 通过 V5 迁移维护，A 提供文件元信息、绑定性校验与受保护字节。A 侧的 `requireBindable` / `bindFiles` / `requireBoundFile` 与 C 侧维修结果绑定/下载已落地（见 [A-IMP-001](docs/ai4se/A-IMP-001-attachment-binding.md)、[C-IMP-005](docs/ai4se/C-IMP-005-repair-attachments.md)）；当前仅 C 维修结果接入，报修和评论的绑定仍按各自契约推进。
-- **下载与权限**：`GET /tickets/{id}/attachments/{fileId}` 复用完整业务访问权限（报修人、当前处理人、本区域管理员、合资格维修人员及账号仍有效的历史处理人）；文件须已绑定到该工单下的工单、评论或维修结果，否则统一返回 404 `RESOURCE_NOT_FOUND`，不区分不存在与无权访问。关注者、无关账号、无工单权限的系统管理员及已封禁账号不可下载；历史查看不授予写权限。既有 `GET /files/{id}` 权限不变，工单附件不通过该路径提供。
+- **事务与投影**：绑定与业务写入在同一事务内完成，锁顺序为现有配置 → 账号 → 区域 → 类别 → 工单，再按 fileId 升序锁定 `stored_file` 行；任何失败整单回滚，已上传文件保持未绑定可重新选用，锁超时沿用 409 `TICKET_LOCK_CONFLICT`。`TicketDetail.attachmentIds` 返回绑定到该工单本身的附件，`Comment.attachmentIds` 与结果 `attachmentIds` 返回各自附件，均按 `created_at, file_id` 升序；其他投影不出现附件 ID。上传仍为独立 `POST /files`；AI 草稿/查重不读写附件，也不阻止无附件提交。共享关联表 `fixhere.ticket_attachment` 由 C 通过 V5 迁移维护，A 提供文件元信息、绑定性校验与受保护字节。A 侧的 `requireBindable` / `bindFiles` / `requireBoundFile` 与 C 侧维修结果绑定/下载已落地（见 [A-IMP-001](docs/ai4se/A-IMP-001-attachment-binding.md)、[C-IMP-005](docs/ai4se/C-IMP-005-repair-attachments.md)）。B 的报修和评论也复用 `TicketAttachments.bind` 和同一下载接口，见 [B-DES-001](docs/ai4se/B-DES-001-reporting.md)。
+- **下载与权限**：`GET /tickets/{id}/attachments/{fileId}` 复用完整业务访问权限（报修人、当前处理人、本区域管理员、合资格维修人员及账号仍有效的历史处理人）；文件须已绑定到该工单下的工单、评论或维修结果，否则统一返回 404 `RESOURCE_NOT_FOUND`，不区分不存在与无权访问。只有关注权限的账号、无关账号、无工单权限的系统管理员及已封禁账号不能通过工单接口下载。历史查看不授予写权限。前端只通过工单下载路径展示工单附件。通用 `GET /files/{id}` 仍按上传者、系统管理员或当前地图的原有规则授权，见[附件契约](docs/ac-contract.md#103-读取与下载)。
 - **历史保留**：每条维修结果独立保存其附件，退回再提交不覆盖旧结果及旧附件；转派、撤权、封禁不删除附件或绑定关系，区域/类别停用仅按既有规则冻结流程写入。未绑定文件的清理/保留与累计配额仍待 SRS §9 确认。
 
 ### 工单列表参数

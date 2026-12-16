@@ -196,7 +196,7 @@ AI 将自由描述整理成标题、有效类别、具体位置等草稿，明�
 
 ## 8. 目标验收场景
 
-以下为目标验收条件，不因代码或自动测试存在而标成已人工验收。维修闭环、C 结果附件绑定与站内到期提醒的自动检查、尚未覆盖的边界见 [C-IMP-004](ai4se/C-IMP-004-text-repair-workflow.md)、[C-IMP-005](ai4se/C-IMP-005-repair-attachments.md) 与 [C-IMP-006](ai4se/C-IMP-006-reminders.md)；报修/评论附件、站内到期提醒的人工验收及 AI 效果评估尚未完成。
+以下为目标验收条件，不因代码或自动测试存在而标成已人工验收。维修闭环、C 结果附件绑定与站内到期提醒的自动检查、尚未覆盖的边界见 [C-IMP-004](ai4se/C-IMP-004-text-repair-workflow.md)、[C-IMP-005](ai4se/C-IMP-005-repair-attachments.md) 与 [C-IMP-006](ai4se/C-IMP-006-reminders.md)；报修/评论附件与站内到期提醒的人工验收尚未完成。AC-08 的[虚构样本查重评估](ai4se/evidence/report-duplicates.md)已在本地运行，待团队复核。
 
 | ID | 场景及通过条件 |
 | --- | --- |

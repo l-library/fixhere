@@ -1,8 +1,9 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ConfigProvider } from 'antd';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as files from '../locations/api';
 import { ReportError, reports } from './api';
 import ReportPage from './ReportPage';
 import type { Comment, Page, Suggestion, TicketSummary, TicketDetail } from './types';
@@ -116,6 +117,7 @@ describe('校园设施报修', () => {
     await user.click(screen.getByText('生成草稿并查重'));
     expect(assist).toHaveBeenCalledWith({ areaId: 'lib', originalDescription: '阅览室灯闪', locationText: '东侧' }, expect.anything());
     expect(await screen.findByText(/请确认楼层/)).toBeVisible();
+    expect(screen.getByText('照明异常')).toBeVisible();
     expect(screen.getByLabelText('具体位置')).toHaveValue('东侧');
     await user.click(screen.getByText('关注这张工单'));
     expect(follow).toHaveBeenCalledWith('existing', true);
@@ -236,17 +238,31 @@ describe('校园设施报修', () => {
   });
 
   it('shows only safe fields on followed summaries and paginates within the followed scope', async () => {
-    const first = { ...ticket, safeSummary: null, following: true };
+    const first = { ...ticket, safeSummary: null, following: true, attachmentIds: ['private'] };
     const following = vi.spyOn(reports, 'summaries')
       .mockResolvedValueOnce({ ...page(first), totalPages: 2, totalElements: 21 })
       .mockResolvedValueOnce({ ...page({ ...summary, following: true }), page: 1, totalPages: 2, totalElements: 21 });
     const user = open('/reports/following');
     expect(await screen.findByText('待领取')).toBeVisible();
+    expect(screen.getByRole('heading', { name: '图书馆 · 照明' })).toBeVisible();
     expect(screen.queryByText(ticket.title)).not.toBeInTheDocument();
     expect(screen.queryByText(ticket.originalDescription)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /图片/ })).not.toBeInTheDocument();
     await user.click(screen.getByText('下一页'));
     expect(await screen.findByText('处理中')).toBeVisible();
     expect(following).toHaveBeenLastCalledWith(new URLSearchParams('page=1'), true, expect.anything());
+  });
+
+  it('falls back to the area and category on a blank summary without exposing private ticket fields', async () => {
+    const response = { ...ticket, safeSummary: '   ', following: true, attachmentIds: ['photo'] };
+    vi.spyOn(reports, 'summary').mockResolvedValue(response);
+    open('/reports/summaries/mine');
+    expect(await screen.findByText('图书馆 · 照明')).toBeVisible();
+    expect(screen.queryByText('故障摘要')).not.toBeInTheDocument();
+    expect(screen.queryByText(ticket.title)).not.toBeInTheDocument();
+    expect(screen.queryByText(ticket.locationText)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /图片|验收/ })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('补充说明')).not.toBeInTheDocument();
   });
 
   it('browses a safe summary and toggles following without requesting private details', async () => {
@@ -304,7 +320,7 @@ describe('校园设施报修', () => {
     expect(field).toHaveAttribute('maxlength', '5000');
     await user.type(field, '修好了');
     await user.click(screen.getByText('发送补充'));
-    expect(comment).toHaveBeenCalledWith(ticket.id, '修好了');
+    expect(comment).toHaveBeenCalledWith(ticket.id, '修好了', undefined);
     expect(await screen.findByText('修好了')).toBeVisible();
     expect(comments).toHaveBeenLastCalledWith(ticket.id, 1, expect.anything());
     expect(screen.getByText('待领取')).toBeVisible();
@@ -347,5 +363,178 @@ describe('校园设施报修', () => {
     await user.click(screen.getByText('下一页'));
     expect(await screen.findByText('第二条')).toBeVisible();
     expect(screen.queryByLabelText('补充说明')).not.toBeInTheDocument();
+  });
+});
+
+describe('报修和沟通图片', () => {
+  const MiB = 1024 * 1024;
+  const photo = (name: string, size = 1, type = 'image/png') =>
+    Object.defineProperty(new File(['x'], name, { type }), 'size', { value: size });
+  const upload = (file: File, id: string) => ({ id, originalName: file.name, mediaType: file.type, sizeBytes: file.size });
+  const choose = (...files: File[]) => fireEvent.change(screen.getByLabelText('选择现场图片'), { target: { files } });
+  const submit = () => screen.getByRole('button', { name: '提交报修' });
+  beforeEach(() => {
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL = vi.fn(() => 'blob:local');
+      static revokeObjectURL = vi.fn();
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('does not contact file storage when sending text alone', async () => {
+    const uploadFiles = vi.spyOn(files, 'uploadFiles');
+    vi.spyOn(reports, 'create').mockResolvedValue(ticket);
+    vi.spyOn(reports, 'detail').mockResolvedValue(ticket);
+    vi.spyOn(reports, 'comments').mockResolvedValue(emptyComments);
+    const user = await fill();
+    await user.type(screen.getByLabelText('工单标题'), ticket.title);
+    await user.click(submit());
+    expect(await screen.findByLabelText('补充说明')).toBeVisible();
+    expect(uploadFiles).not.toHaveBeenCalled();
+  });
+
+  it('checks the combined selection and permits the exact per-image, total and count limits', async () => {
+    const uploadFiles = vi.spyOn(files, 'uploadFiles').mockResolvedValue([]);
+    await fill();
+    choose(photo('x.svg', 1, 'image/svg+xml'));
+    expect(screen.getByRole('alert')).toHaveTextContent('仅支持 JPEG、PNG 和 WebP');
+    choose(photo('empty.png', 0));
+    expect(screen.getByRole('alert')).toHaveTextContent('图片内容为空');
+    choose(photo('large.png', 50 * MiB + 1));
+    expect(screen.getByRole('alert')).toHaveTextContent('单张图片不能超过 50 MiB');
+    choose(photo('one.webp', 50 * MiB, 'image/webp'));
+    choose(photo('two.jpg', 50 * MiB, 'image/jpeg'));
+    choose(photo('three.png'));
+    expect(screen.getByRole('alert')).toHaveTextContent('图片合计不能超过 100 MiB');
+    expect(screen.getByAltText('one.webp')).toBeVisible();
+    expect(screen.getByAltText('two.jpg')).toBeVisible();
+    expect(screen.queryByAltText('three.png')).not.toBeInTheDocument();
+    const extras = ['a.png', 'b.png', 'c.png', 'd.png'].map(name => photo(name));
+    choose(...extras);
+    expect(screen.getByRole('alert')).toHaveTextContent('最多添加 5 张图片');
+    fireEvent.click(screen.getByRole('button', { name: '移除 one.webp' }));
+    expect(URL.revokeObjectURL).toHaveBeenCalledOnce();
+    choose(...extras);
+    expect(screen.getByRole('button', { name: /添加图片（5\/5）/ })).toBeDisabled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(uploadFiles).not.toHaveBeenCalled();
+  });
+
+  it('keeps text and previews after a failed upload and allows an explicit text-only retry', async () => {
+    const uploadFiles = vi.spyOn(files, 'uploadFiles').mockRejectedValue(new Error('private server details'));
+    const create = vi.spyOn(reports, 'create').mockResolvedValue(ticket);
+    vi.spyOn(reports, 'detail').mockResolvedValue(ticket);
+    vi.spyOn(reports, 'comments').mockResolvedValue(emptyComments);
+    const user = await fill();
+    await user.type(screen.getByLabelText('工单标题'), ticket.title);
+    choose(photo('bad.png'));
+    await user.click(submit());
+    expect(await screen.findByRole('alert')).toHaveTextContent('图片上传失败');
+    expect(screen.getByLabelText('故障描述')).toHaveValue(ticket.originalDescription);
+    expect(screen.getByAltText('bad.png')).toBeVisible();
+    expect(create).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: '移除 bad.png' }));
+    await user.click(submit());
+    expect(await screen.findByText(/报修已提交/)).toBeVisible();
+    expect(uploadFiles).toHaveBeenCalledOnce();
+    expect(create.mock.calls[0][0]).not.toHaveProperty('attachmentIds');
+  });
+
+  it('keeps images local during AI checks and reuses only the retained uploaded IDs on retry', async () => {
+    const a = photo('a.png'), b = photo('b.png'), c = photo('c.png');
+    const uploadFiles = vi.spyOn(files, 'uploadFiles')
+      .mockResolvedValueOnce([upload(a, 'a'), upload(b, 'b')]).mockResolvedValueOnce([upload(c, 'c')]);
+    const assist = vi.spyOn(reports, 'assist').mockResolvedValue(suggestion);
+    const created = { ...ticket, attachmentIds: ['b', 'c'] };
+    const create = vi.spyOn(reports, 'create').mockRejectedValueOnce(new Error()).mockResolvedValueOnce(created);
+    vi.spyOn(reports, 'detail').mockResolvedValue(created);
+    vi.spyOn(reports, 'comments').mockResolvedValue(emptyComments);
+    const user = await fill();
+    await user.type(screen.getByLabelText('工单标题'), ticket.title);
+    choose(a, b);
+    await user.click(screen.getByText('生成草稿并查重'));
+    expect(assist).toHaveBeenCalledWith({ areaId: 'lib', originalDescription: ticket.originalDescription, locationText: ticket.locationText }, expect.anything());
+    expect(uploadFiles).not.toHaveBeenCalled();
+    await user.click(submit());
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(create.mock.calls[0][0].attachmentIds).toEqual(['a', 'b']);
+    await user.click(screen.getByRole('button', { name: '移除 a.png' }));
+    choose(c);
+    await user.click(submit());
+    expect(uploadFiles.mock.calls).toEqual([[[a, b]], [[c]]]);
+    expect(create.mock.calls[1][0].attachmentIds).toEqual(['b', 'c']);
+    expect(await screen.findByRole('link', { name: '下载图片 1' })).toHaveAttribute('href', '/api/v1/tickets/mine/attachments/b');
+  });
+
+  it('does not create a ticket if the reporter leaves the form while images are uploading', async () => {
+    const pending = deferred<files.UploadedFile[]>();
+    vi.spyOn(files, 'uploadFiles').mockReturnValue(pending.promise);
+    const create = vi.spyOn(reports, 'create');
+    vi.spyOn(reports, 'mine').mockResolvedValue(page(ticket));
+    const user = await fill();
+    const file = photo('light.png');
+    await user.type(screen.getByLabelText('工单标题'), ticket.title);
+    choose(file);
+    await user.click(submit());
+    expect(screen.getByRole('button', { name: '移除 light.png' })).toBeDisabled();
+    await user.click(screen.getByRole('link', { name: '我的工单' }));
+    await act(async () => pending.resolve([upload(file, 'image')]));
+    expect(create).not.toHaveBeenCalled();
+    expect(URL.revokeObjectURL).toHaveBeenCalledOnce();
+  });
+
+  it('separates submitted photos from the current repair photos on the reporter detail', async () => {
+    vi.spyOn(reports, 'detail').mockResolvedValue({
+      ...ticket, status: 'PENDING_ACCEPTANCE', attachmentIds: ['initial'], pendingRepairResultId: 'result',
+      pendingRepairResult: { id: 'result', ticketId: ticket.id, submittedById: 'tech', description: '已更换',
+        createdAt: ticket.updatedAt, attachmentIds: ['after'] },
+    });
+    vi.spyOn(reports, 'comments').mockResolvedValue(emptyComments);
+    open('/reports/mine/mine');
+    for (const [name, id] of [['报修图片附件', 'initial'], ['维修结果图片附件', 'after']]) {
+      const links = await screen.findByRole('list', { name });
+      expect(within(links).getByRole('link', { name: '下载图片 1' }))
+        .toHaveAttribute('href', `/api/v1/tickets/mine/attachments/${id}`);
+    }
+  });
+
+  it('only requests a ticket photo on preview and lets the user retry a failed load', async () => {
+    vi.spyOn(reports, 'detail').mockResolvedValue({ ...ticket, attachmentIds: ['photo'] });
+    vi.spyOn(reports, 'comments').mockResolvedValue(emptyComments);
+    const user = open('/reports/mine/mine');
+    const preview = await screen.findByRole('button', { name: '预览图片 1' });
+    const title = '报修图片附件 · 图片 1';
+    expect(screen.queryByAltText(title)).not.toBeInTheDocument();
+    await user.click(preview);
+    const photo = await screen.findByAltText(title);
+    expect(photo).toHaveAttribute('src', '/api/v1/tickets/mine/attachments/photo');
+    fireEvent.error(photo);
+    expect(await screen.findByRole('alert')).toHaveTextContent('无法查看这张图片');
+    await user.keyboard('{Escape}');
+    await user.click(preview);
+    const retry = await screen.findByAltText(title);
+    fireEvent.load(retry);
+    await waitFor(() => expect(retry).toBeVisible());
+  });
+
+  it('keeps failed comments, clears sent previews and links only the files returned with a comment', async () => {
+    const file = photo('detail.png');
+    vi.spyOn(reports, 'detail').mockResolvedValue(ticket);
+    const added = { id: '1', ticketId: ticket.id, authorId: 'user', content: '窗边', mine: true, createdAt: ticket.createdAt, attachmentIds: ['detail'] };
+    vi.spyOn(reports, 'comments').mockResolvedValueOnce(emptyComments).mockResolvedValueOnce(page(added));
+    const send = vi.spyOn(reports, 'comment').mockResolvedValue(added);
+    vi.spyOn(files, 'uploadFiles').mockRejectedValueOnce(new Error()).mockResolvedValueOnce([upload(file, 'detail')]);
+    const user = open('/reports/mine/mine');
+    await user.type(await screen.findByLabelText('补充说明'), added.content);
+    choose(file);
+    await user.click(screen.getByText('发送补充'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('图片上传失败');
+    expect(screen.getByLabelText('补充说明')).toHaveValue(added.content);
+    expect(send).not.toHaveBeenCalled();
+    await user.click(screen.getByText('发送补充'));
+    expect(await screen.findByRole('link', { name: '下载图片 1' })).toHaveAttribute('href', '/api/v1/tickets/mine/attachments/detail');
+    expect(send).toHaveBeenCalledExactlyOnceWith(ticket.id, added.content, ['detail']);
+    expect(screen.queryByAltText(file.name)).not.toBeInTheDocument();
+    expect(screen.getByLabelText('补充说明')).toHaveValue('');
   });
 });

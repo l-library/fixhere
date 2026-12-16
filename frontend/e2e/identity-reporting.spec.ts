@@ -56,6 +56,12 @@ test('real login, reporting and disabled-session protection work across A and B'
     else await reporter.getByRole('radio', { name: category.name, exact: true }).check();
     await reporter.getByLabel('故障描述').fill('照明持续闪烁，需要检查。');
     await reporter.getByLabel('工单标题').fill(title);
+    const photo = {
+      name: 'light.png', mimeType: 'image/png',
+      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'),
+    };
+    const choose = reporter.getByLabel('选择现场图片');
+    await choose.setInputFiles(photo);
     const submitted = reporter.waitForResponse(response =>
       new URL(response.url()).pathname === '/api/v1/tickets' && response.request().method() === 'POST');
     await reporter.getByRole('button', { name: '提交报修' }).click();
@@ -64,11 +70,32 @@ test('real login, reporting and disabled-session protection work across A and B'
     const ticket = await response.json();
     expect(ticket.reporterId).toBe(account.id);
     expect(ticket.status).toBe('UNCLAIMED');
+    expect(ticket.attachmentIds).toHaveLength(1);
     await reporter.goto(`/reports/mine/${ticket.id}`);
     await expect(reporter.getByText(title, { exact: true }).first()).toBeVisible();
     expect((await reporter.request.get(`/api/v1/tickets/${ticket.id}`)).status()).toBe(200);
-    const comment = await write(reporter.request, 'POST', `/tickets/${ticket.id}/comments`, { content: '补充现场信息' });
-    expect(comment.status()).toBe(201);
+    await reporter.getByLabel('补充说明').fill('补充现场信息');
+    await choose.setInputFiles(photo);
+    await reporter.getByRole('button', { name: '发送补充' }).click();
+    await expect(reporter.getByText('补充现场信息', { exact: true })).toBeVisible();
+    for (const name of ['报修图片附件', '补充图片附件']) {
+      const list = reporter.getByRole('list', { name });
+      await list.getByRole('button', { name: '预览图片 1' }).click();
+      const dialog = reporter.getByRole('dialog');
+      const image = dialog.getByRole('img', { name: `${name} · 图片 1` });
+      await expect(image).toBeVisible();
+      expect(await image.evaluate(node => (node as HTMLImageElement).naturalWidth)).toBe(1);
+      await reporter.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      const link = list.getByRole('link');
+      const url = await link.getAttribute('href');
+      expect(url).toContain(`/api/v1/tickets/${ticket.id}/attachments/`);
+      const result = await reporter.request.get(url!);
+      expect(result.status()).toBe(200);
+      expect(await result.body()).toEqual(photo.buffer);
+      expect((await page.request.get(url!)).status()).toBe(404);
+      expect((await reporter.request.get(url!.replace(ticket.id, randomUUID()))).status()).toBe(404);
+    }
     expect((await write(reporter.request, 'PUT', `/tickets/${ticket.id}/follow`)).status()).toBe(204);
     expect((await page.request.get(`/api/v1/tickets/${ticket.id}`)).status()).toBe(404);
     expect((await write(page.request, 'PUT', `/accounts/${account.id}/enabled`, { enabled: false })).status()).toBe(200);

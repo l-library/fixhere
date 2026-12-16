@@ -1,7 +1,7 @@
 export interface Option { id: string; name: string }
 export interface Options { areas: Option[]; categories: Option[] }
 export interface AssistInput { areaId: string; originalDescription: string; locationText: string }
-export interface ReportInput extends AssistInput { categoryId: string; title: string; description: string }
+export interface ReportInput extends AssistInput { categoryId: string; title: string; description: string; attachmentIds?: string[] }
 export type Status = 'UNCLAIMED' | 'IN_PROGRESS' | 'PENDING_ACCEPTANCE' | 'CLOSED';
 export type Priority = 'HIGH' | 'NORMAL' | 'LOW';
 

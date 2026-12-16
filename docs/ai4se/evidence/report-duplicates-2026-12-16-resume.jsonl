@@ -1,0 +1,25 @@
+{"model": "DeepSeek-V4.1-Flash", "date": "2026-12-16T15:06:34+08:00", "commit": "00ce530322b323f815a2eb1ae4e9da8f59303b0d", "source_sha256": "cbe103c80b01b2864bb6624ff57f96fd800eb1847cf538845843ee9b978d656e", "samples_sha256": "b705ab3abfe69aa11583a0f1d0be4a13f89cc4bdef173a271c285c4a8e15079b", "resumes": [{"after": "D001", "model": "DeepSeek-V4.1-Flash", "date": "2026-12-16T15:31:39+08:00", "commit": "00ce530322b323f815a2eb1ae4e9da8f59303b0d", "source_sha256": "cbe103c80b01b2864bb6624ff57f96fd800eb1847cf538845843ee9b978d656e", "samples_sha256": "b705ab3abfe69aa11583a0f1d0be4a13f89cc4bdef173a271c285c4a8e15079b", "previous_sha256": "c45b1187bed9a19c59fdaacaff19858e65fa30ce388af6e8b40881aa4a7c1414", "resume_sha256": "243a7ad7d47f60342de396d807d36751ea69f0d82394b691cf3db2c3ef4beb71"}]}
+{"id":"D001","status":"HTTP_403"}
+{"id":"D002","status":"TLS"}
+{"id":"D003","status":"TLS"}
+{"id":"D004","status":"TLS"}
+{"id":"D005","status":"TLS"}
+{"id":"D006","status":"TLS"}
+{"id":"D007","status":"TLS"}
+{"id":"D008","status":"TLS"}
+{"id":"D009","status":"TLS"}
+{"id":"D010","status":"TLS"}
+{"id":"D011","status":"TLS"}
+{"id":"D012","status":"TLS"}
+{"id":"D013","status":"TLS"}
+{"id":"D014","status":"TLS"}
+{"id":"D015","status":"TLS"}
+{"id":"D016","status":"TLS"}
+{"id":"D017","status":"TLS"}
+{"id":"D018","status":"TLS"}
+{"id":"D019","status":"TLS"}
+{"id":"D020","status":"TLS"}
+{"id":"D021","status":"TLS"}
+{"id":"D022","status":"TLS"}
+{"id":"D023","status":"TLS"}
+{"id":"D024","status":"TLS"}

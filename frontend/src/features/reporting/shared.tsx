@@ -104,9 +104,12 @@ export function Load<T>({ load, children }: {
       {failure.login ? <LockOutlined aria-hidden="true" /> : <WarningOutlined aria-hidden="true" />}
       <h2>{failure.login ? '登录后使用报修服务' : '暂时无法加载'}</h2>
       <p>{failure.message}</p>
-      {failure.login && import.meta.env.DEV && import.meta.env.MODE === 'local-demo'
-        ? <Button type="primary" href="/login">登录本地演示</Button>
-        : <Button type="primary" onClick={() => setRetry(n => n + 1)}>重新加载</Button>}
+      {failure.login && (
+        <Button type="primary" href="/login">
+          {import.meta.env.DEV && import.meta.env.MODE === 'local-demo' ? '登录本地演示' : '前往登录'}
+        </Button>
+      )}
+      <Button type={failure.login ? 'link' : 'primary'} onClick={() => setRetry(n => n + 1)}>重新加载</Button>
     </section>
   );
   return value === undefined

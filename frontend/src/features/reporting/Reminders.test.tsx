@@ -1,7 +1,7 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
-import { reports } from './api';
+import { ReportError, reports } from './api';
 import { ReminderBell } from './ReminderBell';
 import { Reminders } from '../maintenance/Reminders';
 import type { Page, Reminder } from './types';
@@ -22,6 +22,26 @@ describe('到期提醒', () => {
     expect(screen.getByRole('link', { name: '到期提醒' })).toHaveAttribute('href', '/maintenance/reminders');
     await waitFor(() => expect(screen.getByRole('link', { name: '到期提醒，3 条' })).toBeVisible());
     expect(reports.reminders).toHaveBeenCalledWith(0, 1, expect.any(AbortSignal));
+  });
+
+  it.each([401, 403, 503])('clears the old count on HTTP %i and retries only transient failures', async status => {
+    vi.useFakeTimers();
+    try {
+      const page = { items: [reminder], page: 0, size: 1, totalElements: 3, totalPages: 3 };
+      const load = vi.spyOn(reports, 'reminders').mockResolvedValueOnce(page)
+        .mockRejectedValueOnce(new ReportError(status, 'REQUEST_FAILED', '无法读取提醒'))
+        .mockResolvedValue(page);
+      const view = render(<MemoryRouter><ReminderBell /></MemoryRouter>);
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(screen.getByRole('link', { name: '到期提醒，3 条' })).toBeVisible();
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+      expect(screen.getByRole('link', { name: '到期提醒' })).toBeVisible();
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+      expect(load).toHaveBeenCalledTimes(status === 503 ? 3 : 2);
+      view.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('lists a due reminder with its repeat schedule and ticket link', async () => {

@@ -62,7 +62,8 @@ class TicketViews {
                 select exists(select 1 from fixhere.ticket_follow where ticket_id = ? and account_id = ?)
                 """).params(t.getId(), viewer.accountId()).query(Boolean.class).single();
         return new Summary(t.getId(), t.getAreaId(), t.getCategoryId(), t.getStatus(), t.getPriority(),
-                t.getCreatedAt(), t.getUpdatedAt(), null, viewer.areaName(t.getAreaId()),
+                t.getCreatedAt(), t.getUpdatedAt(), SafeTicketSummary.from(t.getDescription()),
+                viewer.areaName(t.getAreaId()),
                 viewer.categoryName(t.getCategoryId()), following);
     }
 }

@@ -62,7 +62,8 @@ export const reports = {
   detail: (id: string, signal?: AbortSignal) => request<TicketDetail>(ticket(id), { signal }),
   comments: (id: string, page: number, signal?: AbortSignal) =>
     request<Page<Comment>>(`${ticket(id)}/comments?page=${page}`, { signal }),
-  comment: (id: string, content: string) => write<Comment>(`${ticket(id)}/comments`, { content }),
+  comment: (id: string, content: string, attachmentIds?: string[]) =>
+    write<Comment>(`${ticket(id)}/comments`, { content, attachmentIds }),
   follow: (id: string, following: boolean) =>
     write<void>(`${ticket(id)}/follow`, undefined, undefined, following ? 'PUT' : 'DELETE'),
   summaries: (params: URLSearchParams, following: boolean, signal?: AbortSignal) =>
