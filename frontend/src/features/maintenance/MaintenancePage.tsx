@@ -10,6 +10,8 @@ import { TicketFilters } from '../reporting/TicketFilters';
 import { Load, PriorityLabel, Status, statusLabels, SubmittedAt } from '../reporting/shared';
 import type { Page } from '../reporting/types';
 import { maintenance, type Event, type Result, type WorkView } from './api';
+import { AttachmentLinks } from './AttachmentLinks';
+import { Reminders } from './Reminders';
 import { WorkflowActions } from './WorkflowActions';
 import '../reporting/report.css';
 import '../reporting/records.css';
@@ -57,6 +59,7 @@ function History({ id, kind }: { id: string; kind: 'results' | 'events' }) {
       {!data.items.length && <p>暂无记录。</p>}
       <ol>{data.items.map(item => <li key={item.id}>{'description' in item ? <>
         <SubmittedAt value={item.createdAt} /><p>{item.description}</p><small>提交人：{item.submittedById}</small>
+        <AttachmentLinks ticketId={id} fileIds={item.attachmentIds} />
       </> : <>
         <strong>{eventNames[item.type] ?? item.type}</strong> · <SubmittedAt value={item.occurredAt} />
         <p>{item.fromStatus && `${statusLabels[item.fromStatus]} → `}{statusLabels[item.toStatus]}</p>
@@ -96,7 +99,10 @@ function WorkDetail() {
           {ticket.originalDescription !== ticket.description && <><dt>原始描述</dt><dd>{ticket.originalDescription}</dd></>}
           <dt>当前处理人</dt><dd>{ticket.assigneeId ?? '尚未分配'}</dd>
           <dt>最近更新</dt><dd><SubmittedAt value={ticket.updatedAt} /></dd>
-          {ticket.pendingRepairResult && <><dt>当前待验收结果</dt><dd>{ticket.pendingRepairResult.description}</dd></>}
+          {ticket.pendingRepairResult && <><dt>当前待验收结果</dt><dd>
+            {ticket.pendingRepairResult.description}
+            <AttachmentLinks ticketId={ticket.id} fileIds={ticket.pendingRepairResult.attachmentIds} />
+          </dd></>}
         </dl>
       </article>
       <WorkflowActions ticket={ticket} me={me} active={active} onSaved={() => refresh(n => n + 1)} />
@@ -113,6 +119,7 @@ export default function MaintenancePage() {
     <main className="report-main maintenance-main">
       <nav className="work-nav" aria-label="维修工作台">
         {Object.entries(views).map(([view, label]) => <NavLink key={view} to={`/maintenance/${view}`}>{label}</NavLink>)}
+        <NavLink to="/maintenance/reminders">到期提醒</NavLink>
       </nav>
       <p className="work-emergency">本服务仅处理非紧急公共设施故障。紧急情况请联系学校应急渠道。</p>
       {loading ? <p role="status">正在检查登录状态…</p> : !me ? <p>请<Link to="/login">登录</Link>后进入维修工作台。</p> : <Routes>
@@ -120,6 +127,7 @@ export default function MaintenancePage() {
         <Route path="pool" element={<WorkList view="pool" />} />
         <Route path="assigned" element={<WorkList view="assigned" />} />
         <Route path="managed" element={<WorkList view="managed" />} />
+        <Route path="reminders" element={<Reminders />} />
         <Route path="tickets/:id" element={<WorkDetail />} />
         <Route path="*" element={<p>页面不存在。</p>} />
       </Routes>}

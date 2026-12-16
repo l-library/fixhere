@@ -2,14 +2,18 @@ package com.fixhere.tickets;
 
 import static com.fixhere.tickets.MaintenanceDtos.*;
 import static com.fixhere.tickets.ReportDtos.*;
+import static com.fixhere.tickets.TicketAttachments.OwnerKind.REPAIR_RESULT;
 
 import com.fixhere.config.ApiProblemException;
+import com.fixhere.files.FileStorageService;
 import com.fixhere.identity.AccountAccess;
 import com.fixhere.identity.IdentityService;
 import com.fixhere.identity.Role;
 import com.fixhere.identity.TechnicianOption;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -30,21 +34,27 @@ class MaintenanceService {
     private final ReportDirectory directory;
     private final TicketViews views;
     private final TicketLists lists;
+    private final TicketAttachments attachments;
+    private final FileStorageService fileStorage;
     private final EntityManager entities;
     private final JdbcClient jdbc;
 
     MaintenanceService(IdentityService identity, ReportDirectory directory, TicketViews views,
-                       TicketLists lists, EntityManager entities, JdbcClient jdbc) {
+                       TicketLists lists, TicketAttachments attachments, FileStorageService fileStorage,
+                       EntityManager entities, JdbcClient jdbc) {
         this.identity = identity;
         this.directory = directory;
         this.views = views;
         this.lists = lists;
+        this.attachments = attachments;
+        this.fileStorage = fileStorage;
         this.entities = entities;
         this.jdbc = jdbc;
     }
 
     private enum Operation { CLAIM, ASSIGN, REPAIR, ACCEPT, PRIORITY }
     private record Locked(Ticket ticket, AccountAccess actor, int limit) {}
+    record DownloadedAttachment(String originalName, String mediaType, byte[] bytes) {}
 
     private ReportDirectory.Reporter viewer() {
         return directory.resolve(SecurityContextHolder.getContext().getAuthentication())
@@ -160,6 +170,7 @@ class MaintenanceService {
         state(ticket, TicketStatus.IN_PROGRESS);
         var result = new RepairResult(id, locked.actor().accountId(), input.description());
         entities.persist(result);
+        attachments.bind(REPAIR_RESULT, id, result.getId(), input.attachmentIds(), locked.actor().accountId());
         return save(ticket, ticket.submitRepairResult(result, input.expectedVersion()), result.getId());
     }
 
@@ -219,8 +230,24 @@ class MaintenanceService {
                 .setParameter("id", id).getSingleResult();
         var items = entities.createQuery("select r from RepairResult r where r.ticketId=:id order by r.createdAt, r.id", RepairResult.class)
                 .setParameter("id", id).setFirstResult(offset).setMaxResults(size).getResultList().stream()
-                .map(r -> new Result(r.getId(), r.getTicketId(), r.getSubmittedById(), r.getDescription(), r.getCreatedAt(), List.<UUID>of())).toList();
+                .map(r -> new Result(r.getId(), r.getTicketId(), r.getSubmittedById(), r.getDescription(), r.getCreatedAt(),
+                        attachments.forOwner(REPAIR_RESULT, r.getId()))).toList();
         return ReportPage.of(items, page, size, count);
+    }
+
+    public DownloadedAttachment downloadAttachment(UUID ticketId, UUID fileId) {
+        readable(ticketId);
+        if (!attachments.belongsTo(ticketId, fileId)) throw ReportFailure.missing();
+        var file = fileStorage.requireBoundFile(fileId);
+        var path = fileStorage.resolve(file);
+        if (!Files.isRegularFile(path)) {
+            throw error(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", "The stored file is missing.");
+        }
+        try {
+            return new DownloadedAttachment(file.getOriginalName(), file.getMediaType(), Files.readAllBytes(path));
+        } catch (IOException failure) {
+            throw error(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "The stored file could not be read.");
+        }
     }
 
     public ReportPage<Event> events(UUID id, int page, int size) {

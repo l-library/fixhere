@@ -2,7 +2,7 @@
 !theme plain
 skinparam defaultFontName SansSerif
 skinparam shadowing false
-title FixHere — 工单状态（SRS 0.3）
+title FixHere — 工单状态（SRS 0.4）
 state "待领取\nUNCLAIMED" as Unclaimed
 state "处理中\nIN_PROGRESS" as Processing
 state "待验收\nPENDING_ACCEPTANCE" as Pending
@@ -16,7 +16,10 @@ Pending --> Closed : 报修人或本区域管理员验收通过\n[禁止自验�
 Closed --> [*]
 note right of Pending
   沉默不自动关闭
-  待验收过久由管理员跟进
+  待验收满 24 小时后每 24 小时提醒报修人与管理员
+  处理中满 4 小时后每 2 小时提醒当前处理人与管理员
+  待领取满 1 小时后每 1 小时提醒管理员
+  提醒仅站内展示、按当前阶段与权限动态计算，不改变状态
   处理中与待验收共同计入在办上限
   提交人撤权/封禁不阻止其他有权限者验收
   封禁账号本人不能操作

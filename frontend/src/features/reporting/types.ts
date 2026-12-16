@@ -18,6 +18,11 @@ interface TicketInfo {
 }
 export interface TicketSummary extends TicketInfo { safeSummary: string | null; following: boolean }
 export interface TicketListItem extends TicketInfo { title: string; assigneeId: string | null; version: number }
+export interface Reminder {
+  ticketId: string; title: string; areaName: string; categoryName: string; status: Status;
+  stageStartedAt: string; firstReminderAt: string; lastReminderAt: string;
+  nextReminderAt: string; repeatMinutes: number;
+}
 export interface TicketDetail extends TicketListItem, ReportInput {
   reporterId: string;
   attachmentIds: string[];

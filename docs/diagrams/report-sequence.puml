@@ -2,7 +2,7 @@
 !theme plain
 skinparam defaultFontName SansSerif
 skinparam shadowing false
-title FixHere — 报修与 AI 降级（目标交互，SRS 0.3）
+title FixHere — 报修与 AI 降级（目标交互，SRS 0.4）
 actor 报修人 as User
 participant React as UI
 participant "Spring MVC / 业务服务" as API

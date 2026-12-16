@@ -21,7 +21,18 @@
 .work-overview dl { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 14px; margin-top: 20px; }
 .work-overview dt { color: #53627b; }
 .work-overview dd { margin: 0; }
+.attachment-links { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0 0; padding: 0; list-style: none; }
 .work-sr { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.reminder-list { list-style: none; margin: 0; padding: 0; }
+.reminder-list li { display: grid; gap: 6px; padding: 20px 24px; background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow-wrap: anywhere; }
+.reminder-list li + li { margin-top: 12px; }
+.reminder-list p { margin: 0; color: #53627b; font-size: 14px; }
+.reminder-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.reminder-heading > a { font-size: 17px; font-weight: 650; }
+.reminder-action { justify-self: start; margin-top: 4px; font-size: 14px; font-weight: 600; }
+.reminder-empty { padding: 28px 24px; }
+.reminder-empty h2 { margin: 0 0 8px; font-size: 18px; }
+.reminder-empty p { margin: 0; color: var(--muted); font-size: 14px; }
 @media (max-width: 600px) {
   .work-actions, .work-overview, .work-history, .work-list { padding: 16px; }
   .work-overview dl { grid-template-columns: 1fr; gap: 8px; }

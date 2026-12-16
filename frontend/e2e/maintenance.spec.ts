@@ -4,7 +4,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 const adminName = process.env.FIXHERE_BOOTSTRAP_ADMIN_USERNAME;
 const adminPassword = process.env.FIXHERE_BOOTSTRAP_ADMIN_PASSWORD;
 
-test('real A/B/C text repair closes after rejection and reassignment without AI', async ({ page, browser }) => {
+test('real A/B/C repair with result images closes after rejection and reassignment without AI', async ({ page, browser }) => {
   test.skip(!adminName || !adminPassword, 'Requires explicitly supplied bootstrap credentials for an isolated Compose database.');
   test.setTimeout(120_000);
   const tag = randomUUID();
@@ -31,6 +31,7 @@ test('real A/B/C text repair closes after rejection and reassignment without AI'
     expect(response.status()).toBe(status);
     return response.json();
   }
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
   await login(page, adminName!, adminPassword!);
   const areaResponse = await write(page.request, '/areas', { name: `闭环区域 ${tag}` });
   const categoryResponse = await write(page.request, '/categories', { name: `闭环类别 ${tag}` });
@@ -71,14 +72,25 @@ test('real A/B/C text repair closes after rejection and reassignment without AI'
     const claimed = await action(techPage, '领取工单', '/claim');
     expect(claimed.version).toBe(1);
     await techPage.getByLabel('维修说明', { exact: true }).fill('第一轮：更换灯管。');
+    await techPage.getByLabel('维修图片（可选，最多 5 张）').setInputFiles({ name: 'first-round.png', mimeType: 'image/png', buffer: png });
     const first = await action(techPage, '提交维修结果', '/repair-results', 201);
     expect(first.status).toBe('PENDING_ACCEPTANCE');
     await reporterPage.goto(`/reports/mine/${ticket.id}`);
     await reporterPage.getByRole('link', { name: '维修进度与验收' }).click();
+    const pendingAttachment = reporterPage.getByRole('article').getByRole('link', { name: '图片 1', exact: true });
+    await expect(pendingAttachment).toBeVisible();
+    const firstAttachmentHref = await pendingAttachment.getAttribute('href');
+    expect(firstAttachmentHref).toMatch(new RegExp(`^/api/v1/tickets/${ticket.id}/attachments/`));
+    const firstDownload = await reporterPage.request.get(firstAttachmentHref!);
+    expect(firstDownload.status()).toBe(200);
+    expect(firstDownload.headers()['content-type']).toContain('image/png');
+    expect(await firstDownload.body()).toEqual(png);
+    await reporterPage.screenshot({ path: '../docs/ai4se/evidence/c-repair-attachments-desktop.png', fullPage: true });
     await reporterPage.getByLabel('验收决定').selectOption('REJECT');
     await reporterPage.getByLabel(/验收依据 \/ 退回原因/).fill('仍有闪烁，请检查驱动器。');
     const rejected = await action(reporterPage, '确认退回维修', '/acceptance');
     expect(rejected.status).toBe('IN_PROGRESS');
+    await expect(reporterPage.getByRole('region', { name: '维修结果历史' }).getByRole('link', { name: '图片 1', exact: true })).toBeVisible();
 
     await managerPage.goto('/maintenance/managed');
     await managerPage.getByRole('link', { name: title, exact: true }).click();
@@ -97,14 +109,20 @@ test('real A/B/C text repair closes after rejection and reassignment without AI'
     await replacementPage.goto('/maintenance/assigned');
     await replacementPage.getByRole('link', { name: title, exact: true }).click();
     await replacementPage.getByLabel('维修说明', { exact: true }).fill('第二轮：更换驱动器，测试稳定。');
+    await replacementPage.getByLabel('维修图片（可选，最多 5 张）').setInputFiles({ name: 'second-round.png', mimeType: 'image/png', buffer: png });
     const second = await action(replacementPage, '提交维修结果', '/repair-results', 201);
     expect(second.repairResultId).not.toBe(first.repairResultId);
     await reporterPage.goto(detail);
-    await expect(reporterPage.getByRole('article').getByText('第二轮：更换驱动器，测试稳定。', { exact: true })).toBeVisible();
+    await expect(reporterPage.getByRole('region', { name: '维修结果历史' }).getByText('第二轮：更换驱动器，测试稳定。', { exact: true })).toBeVisible();
     const closed = await action(reporterPage, '确认验收通过', '/acceptance');
     expect(closed.status).toBe('CLOSED'); expect(closed.version).toBe(7);
     await expect(reporterPage.getByRole('article').getByText('已关闭', { exact: true })).toBeVisible();
-    await expect(reporterPage.getByRole('region', { name: '维修结果历史' }).locator('li')).toHaveCount(2);
+    await expect(reporterPage.getByRole('region', { name: '维修结果历史' }).locator('ol > li')).toHaveCount(2);
+    const resultLinks = reporterPage.getByRole('region', { name: '维修结果历史' }).getByRole('link', { name: '图片 1', exact: true });
+    await expect(resultLinks).toHaveCount(2);
+    const resultHrefs = await resultLinks.evaluateAll(links => links.map(link => link.getAttribute('href')));
+    expect(new Set(resultHrefs).size).toBe(2);
+    for (const href of resultHrefs) expect((await reporterPage.request.get(href!)).status()).toBe(200);
     await expect(reporterPage.getByRole('region', { name: '操作历史' }).locator('li')).toHaveCount(8);
     const apiHistory = await reporterPage.request.get(`/api/v1/tickets/${ticket.id}/events`);
     expect(apiHistory.status()).toBe(200);
@@ -113,5 +131,6 @@ test('real A/B/C text repair closes after rejection and reassignment without AI'
     await reporterPage.setViewportSize({ width: 390, height: 844 });
     expect(await reporterPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await reporterPage.screenshot({ path: '../docs/ai4se/evidence/c-text-workflow-mobile.png', fullPage: true });
+    await reporterPage.screenshot({ path: '../docs/ai4se/evidence/c-repair-attachments-mobile.png', fullPage: true });
   } finally { await Promise.all(contexts.map(context => context.close())); }
 });

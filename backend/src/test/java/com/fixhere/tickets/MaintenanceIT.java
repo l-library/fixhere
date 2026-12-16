@@ -1,6 +1,11 @@
 package com.fixhere.tickets;
 
 import com.fixhere.identity.AccountPrincipal;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.nio.file.Path;
+import java.sql.Timestamp; import javax.imageio.ImageIO;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -8,12 +13,14 @@ import java.util.concurrent.*;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -39,10 +46,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Testcontainers
 class MaintenanceIT {
     @Container static final PostgreSQLContainer DATABASE = new PostgreSQLContainer("postgres:17.12-alpine");
+    @TempDir static Path storage;
     @DynamicPropertySource static void database(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", DATABASE::getJdbcUrl);
         registry.add("spring.datasource.username", DATABASE::getUsername);
         registry.add("spring.datasource.password", DATABASE::getPassword);
+        registry.add("fixhere.storage.directory", () -> storage.toString());
     }
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
@@ -93,6 +102,117 @@ class MaintenanceIT {
             read(path(id, "repair-results"), actor).andExpect(status().isNotFound());
         }
         mutate(patch(path(id, "priority")), manager, Map.of("priority", "HIGH", "expectedVersion", 6)).andExpect(status().isConflict());
+    }
+
+    @Test void repairAttachmentsAreBoundPerResultAndDownloadReusesTicketReadPermission() throws Exception {
+        UUID id = submit(area, category);
+        mutate(post(path(id, "claim")), technician, version(0)).andExpect(status().isOk());
+        UUID first = upload(technician, "first.png");
+        UUID secondFile = upload(technician, "second.png");
+        String result1 = repairWithAttachments(id, technician, 1, "首轮带图修复", List.of(secondFile, first));
+        var ordered = List.of(first, secondFile).stream().map(UUID::toString).sorted().toList();
+        getTicket(id, reporter).andExpect(status().isOk())
+                .andExpect(jsonPath("$.pendingRepairResult.attachmentIds.length()").value(2))
+                .andExpect(jsonPath("$.pendingRepairResult.attachmentIds[0]").value(ordered.get(0)))
+                .andExpect(jsonPath("$.pendingRepairResult.attachmentIds[1]").value(ordered.get(1)));
+        mvc.perform(get("/api/v1/tickets/" + id + "/attachments/" + first).with(user(reporter)))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("image/png"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("first.png")));
+        for (var actor : List.of(technician, second, manager)) {
+            mvc.perform(get("/api/v1/tickets/" + id + "/attachments/" + first).with(user(actor)))
+                    .andExpect(status().isOk());
+        }
+        AccountPrincipal follower = account();
+        jdbc.update("insert into fixhere.ticket_follow(account_id,ticket_id) values (?,?)", follower.getAccountId(), id);
+        for (var actor : List.of(outsider, system, follower)) {
+            mvc.perform(get("/api/v1/tickets/" + id + "/attachments/" + first).with(user(actor)))
+                    .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+        }
+        UUID otherTicket = submit(area, category);
+        mvc.perform(get("/api/v1/tickets/" + otherTicket + "/attachments/" + first).with(user(reporter)))
+                .andExpect(status().isNotFound());
+
+        acceptance(id, reporter, result1, "REJECT", "复检仍异常", 2).andExpect(status().isOk());
+        mutate(post(path(id, "assignments")), manager, Map.of("assigneeId", second.getAccountId(),
+                "reason", "复检", "expectedVersion", 3)).andExpect(status().isOk());
+        jdbc.update("delete from fixhere.account_role where account_id=?", technician.getAccountId());
+        jdbc.update("delete from fixhere.repair_scope where account_id=?", technician.getAccountId());
+        mvc.perform(get("/api/v1/tickets/" + id + "/attachments/" + first).with(user(technician)))
+                .andExpect(status().isOk());
+        UUID third = upload(second, "second-round.png");
+        String result2 = repairWithAttachments(id, second, 4, "二轮修复", List.of(third));
+        read(path(id, "repair-results"), reporter).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value(result1))
+                .andExpect(jsonPath("$.items[0].attachmentIds.length()").value(2))
+                .andExpect(jsonPath("$.items[1].id").value(result2))
+                .andExpect(jsonPath("$.items[1].attachmentIds.length()").value(1))
+                .andExpect(jsonPath("$.items[1].attachmentIds[0]").value(third.toString()));
+        mvc.perform(get("/api/v1/tickets/" + id + "/attachments/" + first).with(user(technician)))
+                .andExpect(status().isOk());
+        acceptance(id, manager, result2, "ACCEPT", "现场复核正常", 5).andExpect(status().isOk());
+        mutate(put("/api/v1/accounts/" + technician.getAccountId() + "/enabled"), system, Map.of("enabled", false))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/tickets/" + id + "/attachments/" + first).with(user(technician)))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test void attachmentBindingFailuresRollbackResultEventAndBinding() throws Exception {
+        UUID id = submit(area, category);
+        mutate(post(path(id, "claim")), technician, version(0)).andExpect(status().isOk());
+        UUID others = upload(second, "others.png");
+        mutate(post(path(id, "repair-results")), technician, Map.of("description", "不能绑定他人文件",
+                "expectedVersion", 1, "attachmentIds", List.of(others)))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        assertState(id, "IN_PROGRESS", 1, 0, 2);
+        assertThat(jdbc.queryForObject("select bound from fixhere.stored_file where id=?", Boolean.class, others)).isFalse();
+        assertThat(jdbc.queryForObject("select count(*) from fixhere.ticket_attachment where file_id=?", Integer.class, others)).isZero();
+        UUID own = upload(technician, "own.png");
+        String first = repairWithAttachments(id, technician, 1, "首轮修复", List.of(own));
+        acceptance(id, reporter, first, "REJECT", "需要重做", 2).andExpect(status().isOk());
+        mutate(post(path(id, "repair-results")), technician, Map.of("description", "不能再次绑定已用文件",
+                "expectedVersion", 3, "attachmentIds", List.of(own)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        assertState(id, "IN_PROGRESS", 3, 1, 4);
+        assertThat(jdbc.queryForObject("select count(*) from fixhere.ticket_attachment where file_id=?", Integer.class, own)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select bound from fixhere.stored_file where id=?", Boolean.class, own)).isTrue();
+    }
+
+    @Test void projectsTicketAndRepairResultAttachmentsByOwnerInStableOrder() throws Exception {
+        UUID id = submit(area, category);
+        mutate(post(path(id, "claim")), technician, version(0)).andExpect(status().isOk());
+        String result1 = repair(id, technician, 1, "首轮修复");
+        acceptance(id, reporter, result1, "REJECT", "仍异常", 2).andExpect(status().isOk());
+        String result2 = repair(id, technician, 3, "二轮修复");
+
+        Instant base = Instant.parse("2026-12-16T00:00:00Z");
+        UUID ticketLate = new UUID(0, 3), ticketEarly = new UUID(0, 1), ticketMiddle = new UUID(0, 2);
+        attachment(ticketLate, id, "TICKET", id, technician, base.plusSeconds(3));
+        attachment(ticketEarly, id, "TICKET", id, technician, base.plusSeconds(1));
+        attachment(ticketMiddle, id, "TICKET", id, technician, base.plusSeconds(2));
+        UUID oldResult = new UUID(0, 4), pendingLow = new UUID(0, 5), pendingHigh = new UUID(0, 6);
+        attachment(oldResult, id, "REPAIR_RESULT", UUID.fromString(result1), technician, base.plusSeconds(4));
+        attachment(pendingHigh, id, "REPAIR_RESULT", UUID.fromString(result2), technician, base.plusSeconds(5));
+        attachment(pendingLow, id, "REPAIR_RESULT", UUID.fromString(result2), technician, base.plusSeconds(5));
+        UUID commentFile = new UUID(0, 7);
+        attachment(commentFile, id, "COMMENT", UUID.randomUUID(), technician, base.plusSeconds(6));
+
+        getTicket(id, reporter).andExpect(status().isOk())
+                .andExpect(jsonPath("$.attachmentIds.length()").value(3))
+                .andExpect(jsonPath("$.attachmentIds[0]").value(ticketEarly.toString()))
+                .andExpect(jsonPath("$.attachmentIds[1]").value(ticketMiddle.toString()))
+                .andExpect(jsonPath("$.attachmentIds[2]").value(ticketLate.toString()))
+                .andExpect(jsonPath("$.pendingRepairResult.attachmentIds.length()").value(2))
+                .andExpect(jsonPath("$.pendingRepairResult.attachmentIds[0]").value(pendingLow.toString()))
+                .andExpect(jsonPath("$.pendingRepairResult.attachmentIds[1]").value(pendingHigh.toString()));
+        read(path(id, "repair-results"), reporter).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value(result1))
+                .andExpect(jsonPath("$.items[0].attachmentIds[0]").value(oldResult.toString()))
+                .andExpect(jsonPath("$.items[1].id").value(result2))
+                .andExpect(jsonPath("$.items[1].attachmentIds.length()").value(2))
+                .andExpect(jsonPath("$.items[1].attachmentIds[0]").value(pendingLow.toString()))
+                .andExpect(jsonPath("$.items[1].attachmentIds[1]").value(pendingHigh.toString()));
     }
 
     @Test void poolAndManagedListsIntersectExactScopesBeforeFiltersAndPagination() throws Exception {
@@ -336,6 +456,18 @@ class MaintenanceIT {
         return body(mutate(post(path(id, "repair-results")), actor, Map.of("description", description, "expectedVersion", version))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.version").value(version + 1))).get("repairResultId").stringValue();
     }
+    private String repairWithAttachments(UUID id, AccountPrincipal actor, long version, String description, List<UUID> attachmentIds) throws Exception {
+        return body(mutate(post(path(id, "repair-results")), actor, Map.of("description", description,
+                "expectedVersion", version, "attachmentIds", attachmentIds))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.version").value(version + 1))).get("repairResultId").stringValue();
+    }
+    private UUID upload(AccountPrincipal actor, String name) throws Exception {
+        var bytes = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "png", bytes);
+        var file = new MockMultipartFile("files", name, "image/png", bytes.toByteArray());
+        return UUID.fromString(body(mvc.perform(multipart("/api/v1/files").file(file).with(user(actor)).with(csrf()))
+                .andExpect(status().isCreated())).get(0).get("id").stringValue());
+    }
     private UUID submit(UUID areaId, UUID categoryId) throws Exception {
         return UUID.fromString(body(mutate(post("/api/v1/tickets"), reporter, Map.of("areaId", areaId, "categoryId", categoryId,
                 "title", "照明故障", "originalDescription", "原始现场说明", "description", "照明持续闪烁", "locationText", "二楼走廊"))
@@ -358,4 +490,10 @@ class MaintenanceIT {
         return new AccountPrincipal(id, name, "unused", List.of());
     }
     private void scope(AccountPrincipal actor, UUID areaId, UUID categoryId) { jdbc.update("insert into fixhere.repair_scope values (?,?,?)", actor.getAccountId(), areaId, categoryId); }
+    private void attachment(UUID fileId, UUID ticketId, String kind, UUID ownerId, AccountPrincipal uploader, Instant at) {
+        jdbc.update("insert into fixhere.stored_file(id,storage_key,original_name,media_type,size_bytes,uploader_id,bound,created_at) values (?,?,?,'image/png',1,?,true,?)",
+                fileId, "attachment-" + fileId, "照片.png", uploader.getAccountId(), Timestamp.from(at));
+        jdbc.update("insert into fixhere.ticket_attachment(file_id,ticket_id,owner_kind,owner_id,created_at) values (?,?,?,?,?)",
+                fileId, ticketId, kind, ownerId, Timestamp.from(at));
+    }
 }

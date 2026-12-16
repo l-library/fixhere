@@ -6,7 +6,7 @@ skinparam classAttributeIconSize 0
 skinparam nodesep 45
 skinparam ranksep 55
 hide methods
-title FixHere — 核心概念模型（SRS 0.3，非数据库 DDL）
+title FixHere — 核心概念模型（SRS 0.4，非数据库 DDL）
 class Account {
   id: UUID
   enabled: boolean

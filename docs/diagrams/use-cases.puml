@@ -3,7 +3,7 @@
 left to right direction
 skinparam defaultFontName SansSerif
 skinparam shadowing false
-title FixHere — 目标用例（SRS 0.3，非实现清单）
+title FixHere — 目标用例（SRS 0.4，非实现清单）
 actor "所有有效账号" as Account
 actor "维修职责" as Tech
 actor "区域管理职责" as AreaAdmin
@@ -17,6 +17,7 @@ rectangle FixHere {
   usecase "区域内指派/转派、优先级调整\n超时协调与验收" as Manage
   usecase "账号、职责、服务范围\n区域、地图与在办上限配置" as Configure
   usecase "授权工单列表\n筛选、排序与分页" as Query
+  usecase "站内到期提醒\n顶部标记与提醒列表" as Reminder
   usecase "AI 草稿/查重/地点提示\n人工采用，可忽略或降级" as AI
 }
 Account --> Report
@@ -24,8 +25,11 @@ Account --> Own
 Account --> Follow
 Account --> History
 Account --> Query
+Account --> Reminder
 Tech --> Repair
+Tech --> Reminder
 AreaAdmin --> Manage
+AreaAdmin --> Reminder
 SysAdmin --> Configure
 AI ..> Report : <<extend>>
 note bottom of Repair
@@ -43,6 +47,12 @@ end note
 note bottom of Query
   默认优先级降序、创建时间升序、ID 稳定排序
   先限定权限范围，再筛选排序
+end note
+note bottom of Reminder
+  待领取 1 小时/每小时：区域管理员
+  处理中 4 小时/每 2 小时：当前处理人与区域管理员
+  待验收 24 小时/每 24 小时：报修人与区域管理员
+  只读派生、仅站内展示，不自动关闭工单
 end note
 note bottom of Configure
   同账号可叠加职责，均有基础报修能力

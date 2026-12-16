@@ -1,4 +1,4 @@
-import type { AssistInput, Comment, Options, Page, ReportInput, Suggestion, TicketDetail, TicketListItem, TicketSummary } from './types';
+import type { AssistInput, Comment, Options, Page, Reminder, ReportInput, Suggestion, TicketDetail, TicketListItem, TicketSummary } from './types';
 
 const base = '/api/v1';
 
@@ -69,4 +69,6 @@ export const reports = {
     request<Page<TicketSummary>>(`/ticket-summaries?${listQuery(params, following)}`, { signal }),
   summary: (id: string, signal?: AbortSignal) =>
     request<TicketSummary>(`/ticket-summaries/${encodeURIComponent(id)}`, { signal }),
+  reminders: (page: number, size: number, signal?: AbortSignal) =>
+    request<Page<Reminder>>(`/reminders?page=${page}&size=${size}`, { signal }),
 };
