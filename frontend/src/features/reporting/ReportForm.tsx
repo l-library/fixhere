@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { CheckCircleFilled, CheckCircleOutlined, DownOutlined, EnvironmentOutlined, InfoCircleOutlined,
-  SafetyOutlined, SendOutlined, WarningOutlined } from '@ant-design/icons';
-import assistant from './assets/campus-assistant.webp';
+import { CheckCircleFilled, DownOutlined, EnvironmentOutlined, InfoCircleOutlined,
+  SendOutlined } from '@ant-design/icons';
 import sparkles from './assets/icons/sparkles.svg';
 import { Button } from 'antd';
 import { useNavigate } from 'react-router-dom';
@@ -78,7 +77,7 @@ export default function ReportForm({ options }: { options: Options }) {
     event.preventDefault();
     if (submitting) return;
     if (!form.title.trim() || !description.trim() || !form.originalDescription.trim() || !form.locationText.trim()) {
-      setError('标题、描述和具体位置均不能为空或只包含空格。');
+      setError('标题、故障描述和具体位置都需要填写。');
       return;
     }
     const submittedForm = event.currentTarget;
@@ -182,7 +181,7 @@ export default function ReportForm({ options }: { options: Options }) {
                 edit({});
                 setEditedDescription(editedDescription === null ? form.originalDescription : null);
               }}>
-              {editedDescription === null ? '单独编辑正式描述' : '恢复使用原文'}
+              {editedDescription === null ? '单独修改描述' : '恢复使用原文'}
             </button>
           </div>
           <div className="report-description">
@@ -196,7 +195,7 @@ export default function ReportForm({ options }: { options: Options }) {
 
         {editedDescription !== null && (
           <div>
-            <label className="input-label required" htmlFor="final-description">正式描述</label>
+            <label className="input-label required" htmlFor="final-description">修改后的描述</label>
             <div className="report-description">
               <textarea id="final-description" required rows={3} maxLength={5000} disabled={submitting}
                 value={editedDescription} onChange={e => {
@@ -232,10 +231,9 @@ export default function ReportForm({ options }: { options: Options }) {
 
       <div className="report-side">
         <aside className="report-assistant" aria-labelledby="ai-heading">
-          {!result && <img className="assistant-image" src={assistant} alt="" width="1881" height="836" />}
           <div className="assistant-body">
-            <h2 id="ai-heading"><img alt="" src={sparkles} width="21" height="21" />AI 报修助手</h2>
-            {!result && <p>选择区域并填写故障描述，即可生成草稿、核对地点并查找相似工单。</p>}
+            <h2 id="ai-heading"><img alt="" src={sparkles} width="21" height="21" />AI 帮我整理</h2>
+            {!result && <p>写好故障描述后，可以帮你补全标题和地点，并查找相似报修。</p>}
             <div role="status" className="assistant-feedback">
               {advice === 'applied' && <p>草稿已填入，请核对后提交。</p>}
               {advice === 'pending' && <p>正在检查，你可以直接提交报修。</p>}
@@ -256,35 +254,24 @@ export default function ReportForm({ options }: { options: Options }) {
                 )}
                 {result.locationHint && <p className="location-warning"><InfoCircleOutlined aria-hidden="true" />{result.locationHint}</p>}
                 {result.matchingAvailable === false ? (
-                  <p role="status">{draft ? '查重暂不可用，仍可采用草稿或手动提交。' : '查重暂不可用，仍可手动提交。'}</p>
+                  <p role="status">{draft ? '暂时查询不到相似报修，仍可采用草稿或手动提交。' : '暂时查询不到相似报修，仍可手动提交。'}</p>
                 ) : result.matches.length > 0 ? (
                   <section>
                     <h3>可能是同一处故障</h3>
                     <p>可以关注已有进度，也可以继续提交。</p>
                     {result.matches.map(match => <Match key={match.ticket.id} match={match} />)}
                   </section>
-                ) : <p>暂无可显示的相似工单。</p>}
-                {result.matchingAvailable !== false && <small>仅比对同区域内最多 20 张未关闭工单。</small>}
+                ) : <p>没有找到相似工单。</p>}
                 <Button type="link" block onClick={dismiss}>忽略建议</Button>
               </>
             ) : (
               <>
                 <Button className="assist-trigger" block onClick={assist} disabled={submitting} loading={advice === 'pending'}>
-                  {advice === 'offline' ? '重新检查' : '生成草稿并查重'}
+                  {advice === 'offline' ? '再试一次' : 'AI 帮我整理'}
                 </Button>
-                <small className="ai-privacy"><SafetyOutlined aria-hidden="true" />点击后会向外部 AI 发送脱敏内容，请勿填写个人信息。</small>
               </>
             )}
           </div>
-        </aside>
-
-        <aside className="report-panel report-tips" aria-labelledby="report-tips-title">
-          <h2 id="report-tips-title"><InfoCircleOutlined aria-hidden="true" />报修须知</h2>
-          <ul>
-            <li><CheckCircleOutlined aria-hidden="true" />仅受理校园公共区域的非紧急设施故障。</li>
-            <li><CheckCircleOutlined aria-hidden="true" />在“我的工单”查看进度或补充说明。</li>
-            <li><WarningOutlined aria-hidden="true" />遇到危险，请立即联系学校应急渠道。</li>
-          </ul>
         </aside>
       </div>
     </form>

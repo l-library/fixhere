@@ -97,7 +97,7 @@ describe('校园设施报修', () => {
     const follow = vi.spyOn(reports, 'follow').mockResolvedValue(undefined);
     const create = vi.spyOn(reports, 'create');
     const user = await fill();
-    await user.click(screen.getByText('生成草稿并查重'));
+    await user.click(screen.getByRole('button', { name: 'AI 帮我整理' }));
     expect(assist).toHaveBeenCalledWith({ areaId: 'lib', originalDescription: '阅览室灯闪', locationText: '东侧' }, expect.anything());
     expect(await screen.findByText(/请确认楼层/)).toBeVisible();
     expect(screen.getByText('照明异常')).toBeVisible();
@@ -118,8 +118,8 @@ describe('校园设施报修', () => {
       ...suggestion, draft: { title: '需要维修', locationText: '', categoryId: 'removed' },
     });
     const user = await fill();
-    await user.click(screen.getByText('生成草稿并查重'));
-    await user.click(await screen.findByText('重新检查'));
+    await user.click(screen.getByRole('button', { name: 'AI 帮我整理' }));
+    await user.click(await screen.findByText('再试一次'));
     await user.click(await screen.findByText('采用草稿'));
     expect(screen.getByLabelText(/工单标题/)).toHaveValue('需要维修');
     expect(screen.getByLabelText('具体位置')).toHaveValue('东侧');
@@ -136,11 +136,11 @@ describe('校园设施报修', () => {
     vi.spyOn(reports, 'comments').mockResolvedValue(emptyComments);
     const user = await fill();
     await user.type(screen.getByLabelText('工单标题'), ticket.title);
-    await user.click(screen.getByText('生成草稿并查重'));
+    await user.click(screen.getByRole('button', { name: 'AI 帮我整理' }));
     await user.type(screen.getByLabelText('具体位置'), '窗边');
     await act(async () => first.resolve(suggestion));
     expect(screen.queryByText('采用草稿')).not.toBeInTheDocument();
-    await user.click(screen.getByText('生成草稿并查重'));
+    await user.click(screen.getByRole('button', { name: 'AI 帮我整理' }));
     await user.click(screen.getByText('提交报修'));
     expect(await screen.findByText(/报修已提交/)).toBeVisible();
     await act(async () => second.resolve(suggestion));
@@ -173,14 +173,14 @@ describe('校园设施报修', () => {
       .mockResolvedValueOnce({ ...suggestion, matchingAvailable: false, matches: [] })
       .mockResolvedValueOnce({ ...suggestion, matchingAvailable: true, matches: [] });
     const user = await fill();
-    await user.click(screen.getByText('生成草稿并查重'));
-    expect(await screen.findByText('查重暂不可用，仍可采用草稿或手动提交。')).toBeVisible();
-    expect(screen.queryByText(/暂无可显示的相似工单/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'AI 帮我整理' }));
+    expect(await screen.findByText('暂时查询不到相似报修，仍可采用草稿或手动提交。')).toBeVisible();
+    expect(screen.queryByText(/没有找到相似工单/)).not.toBeInTheDocument();
     await user.click(screen.getByText('采用草稿'));
     expect(screen.getByLabelText(/工单标题/)).toHaveValue('阅览室照明异常');
-    await user.click(screen.getByText('生成草稿并查重'));
-    expect(await screen.findByText(/暂无可显示的相似工单/)).toBeVisible();
-    expect(screen.queryByText(/查重暂不可用/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'AI 帮我整理' }));
+    expect(await screen.findByText(/没有找到相似工单/)).toBeVisible();
+    expect(screen.queryByText(/暂时查询不到相似报修/)).not.toBeInTheDocument();
   });
 
   it('preserves the manual form through unavailable assistance and failed submission', async () => {
@@ -188,7 +188,7 @@ describe('校园设施报修', () => {
     vi.spyOn(reports, 'create').mockRejectedValue(new ReportError(400, 'VALIDATION_FAILED', '类别已失效'));
     const user = await fill();
     await user.type(screen.getByLabelText('工单标题'), ticket.title);
-    await user.click(screen.getByText('生成草稿并查重'));
+    await user.click(screen.getByRole('button', { name: 'AI 帮我整理' }));
     expect(await screen.findByText(/AI 暂不可用/)).toBeVisible();
     await user.click(screen.getByText('提交报修'));
     expect(await screen.findByText('类别已失效')).toBeVisible();
@@ -204,8 +204,8 @@ describe('校园设施报修', () => {
     expect(screen.getByLabelText('具体位置')).toHaveAttribute('maxlength', '300');
     expect(screen.getByLabelText('故障描述')).toHaveAttribute('maxlength', '5000');
     await user.type(title, ticket.title);
-    await user.click(screen.getByText('单独编辑正式描述'));
-    const final = screen.getByLabelText('正式描述');
+    await user.click(screen.getByText('单独修改描述'));
+    const final = screen.getByLabelText('修改后的描述');
     expect(final).toHaveValue(ticket.originalDescription);
     expect(final).toHaveAttribute('maxlength', '5000');
     fireEvent.change(final, { target: { value: '   ' } });
@@ -435,7 +435,7 @@ describe('报修和沟通图片', () => {
     const user = await fill();
     await user.type(screen.getByLabelText('工单标题'), ticket.title);
     choose(a, b);
-    await user.click(screen.getByText('生成草稿并查重'));
+    await user.click(screen.getByRole('button', { name: 'AI 帮我整理' }));
     expect(assist).toHaveBeenCalledWith({ areaId: 'lib', originalDescription: ticket.originalDescription, locationText: ticket.locationText }, expect.anything());
     expect(uploadFiles).not.toHaveBeenCalled();
     await user.click(submit());
@@ -519,5 +519,21 @@ describe('报修和沟通图片', () => {
     expect(send).toHaveBeenCalledExactlyOnceWith(ticket.id, added.content, ['detail']);
     expect(screen.queryByAltText(file.name)).not.toBeInTheDocument();
     expect(screen.getByLabelText('补充说明')).toHaveValue('');
+  });
+
+  it('shows plain form copy without disclaimers or developer explanations', async () => {
+    await fill();
+    for (const text of [/报修须知/, /报修指南/, /遇到危险/, /外部 AI/, /仅比对/, /正式描述/]) {
+      expect(screen.queryByText(text)).not.toBeInTheDocument();
+    }
+  });
+
+  it('guides an empty following list back to browsing tickets', async () => {
+    vi.spyOn(reports, 'summaries').mockResolvedValue({
+      items: [], page: 0, size: 20, totalElements: 0, totalPages: 0,
+    } satisfies Page<TicketSummary>);
+    open('/reports/following');
+    expect(await screen.findByRole('heading', { name: '还没有关注工单' })).toBeVisible();
+    expect(screen.getByRole('link', { name: /去浏览工单/ })).toHaveAttribute('href', '/reports/summaries');
   });
 });

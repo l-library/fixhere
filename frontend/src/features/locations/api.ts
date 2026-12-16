@@ -5,11 +5,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (method !== 'GET' && method !== 'HEAD') {
     const csrfResponse = await fetch('/api/v1/auth/csrf', { credentials: 'same-origin' });
-    if (!csrfResponse.ok) throw new Error(`无法获取安全令牌（HTTP ${csrfResponse.status}）`);
+    if (!csrfResponse.ok) throw new Error('操作暂时无法完成，请稍后重试。');
     const csrf: unknown = await csrfResponse.json();
     if (!csrf || typeof csrf !== 'object' || !('token' in csrf) || typeof csrf.token !== 'string'
       || !('headerName' in csrf) || typeof csrf.headerName !== 'string') {
-      throw new Error('安全令牌响应格式无效');
+      throw new Error('操作暂时无法完成，请稍后重试。');
     }
     headers.set(csrf.headerName, csrf.token);
   }
@@ -22,7 +22,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       const problem = await response.json() as ApiError;
       detail = problem.detail ?? '';
     } catch { /* no JSON body */ }
-    throw new Error(detail || `请求失败（HTTP ${response.status}）`);
+    throw new Error(detail || '操作未完成，请稍后重试。');
   }
   if (response.status === 204) return undefined as T;
   return await response.json() as T;
@@ -55,11 +55,11 @@ export const updateCategory = (id: string, data: { name: string; enabled?: boole
 
 export const uploadFiles = async (files: File[]): Promise<UploadedFile[]> => {
   const csrfResponse = await fetch('/api/v1/auth/csrf', { credentials: 'same-origin' });
-  if (!csrfResponse.ok) throw new Error(`无法获取安全令牌（HTTP ${csrfResponse.status}）`);
+  if (!csrfResponse.ok) throw new Error('上传暂时无法完成，请稍后重试。');
   const csrf: unknown = await csrfResponse.json();
   if (!csrf || typeof csrf !== 'object' || !('token' in csrf) || typeof csrf.token !== 'string'
     || !('headerName' in csrf) || typeof csrf.headerName !== 'string') {
-    throw new Error('安全令牌响应格式无效');
+    throw new Error('上传暂时无法完成，请稍后重试。');
   }
   const body = new FormData();
   files.forEach(file => body.append('files', file));
@@ -69,7 +69,7 @@ export const uploadFiles = async (files: File[]): Promise<UploadedFile[]> => {
   if (!response.ok) {
     let detail = '';
     try { detail = ((await response.json()) as ApiError).detail ?? ''; } catch { /* no JSON */ }
-    throw new Error(detail || `上传失败（HTTP ${response.status}）`);
+    throw new Error(detail || '上传未完成，请稍后重试。');
   }
   return await response.json() as UploadedFile[];
 };

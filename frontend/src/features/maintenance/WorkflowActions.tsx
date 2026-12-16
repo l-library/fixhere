@@ -48,8 +48,7 @@ export function WorkflowActions({ ticket, me, active, onSaved }: {
 
   return <section className="report-panel work-actions" aria-label="维修操作">
     <h2>维修操作</h2>
-    <p>版本 {ticket.version} · 所有操作由服务器重验权限与当前状态。冲突时不自动重试，失败输入保留。</p>
-    {!active && <p role="alert">区域或类别已停用，维修流转暂时冻结；历史记录保留。</p>}
+    {!active && <p role="alert">所属区域或类别已停用，暂时不能操作，历史记录仍可查看。</p>}
     {error && <p role="alert">{error}</p>}
     <fieldset disabled={busy}>
       <legend className="work-sr">工单操作</legend>
@@ -74,7 +73,6 @@ export function WorkflowActions({ ticket, me, active, onSaved }: {
         </>}</Load>
         <label htmlFor="work-assignment-reason">指派/转派原因（必填）</label>
         <textarea id="work-assignment-reason" required maxLength={1000} value={assignmentReason} onChange={event => setAssignmentReason(event.target.value)} />
-        <p>候选资格不保证剩余名额，提交时统一检查在办上限。</p>
         <Button htmlType="submit" loading={busy} disabled={!assignee || !assignmentReason.trim()}>确认{ticket.status === 'UNCLAIMED' ? '指派' : '转派'}</Button>
       </form>}
       {active && qualified && ticket.assigneeId === me.id && ticket.status === 'IN_PROGRESS' && <form onSubmit={event => {
@@ -97,15 +95,14 @@ export function WorkflowActions({ ticket, me, active, onSaved }: {
         <label htmlFor="work-repair-files">维修图片（可选，最多 5 张）</label>
         <input key={fileInputKey} id="work-repair-files" type="file" accept="image/jpeg,image/png,image/webp" multiple
           onChange={event => { setAttachments(Array.from(event.target.files ?? [])); setUploadedIds(null); }} />
-        <p>每张不超过 50 MiB，合计不超过 100 MiB。图片可选；上传失败时文字会保留，可清除图片后仅提交文字。</p>
+        <p>每张不超过 50 MiB，合计不超过 100 MiB。</p>
         {attachments.length > 0 && <div>
           <p>已选择：{attachments.map(file => file.name).join('、')}</p>
           <Button onClick={() => { setAttachments([]); setUploadedIds(null); setFileInputKey(key => key + 1); }}>清除图片</Button>
         </div>}
-        <p>提交后生成独立结果，等待报修人或本区域管理员验收。</p>
         <Button type="primary" htmlType="submit" loading={busy} disabled={!description.trim()}>提交维修结果</Button>
       </form>}
-      {selfResult && <p>不能验收或退回自己提交的维修结果，请由其他有权限的人员处理。</p>}
+      {selfResult && <p>自己的维修结果只能由他人验收。</p>}
       {active && accepting && <form aria-label="验收维修结果" onSubmit={event => run(event, () =>
         maintenance.accept(ticket.id, ticket.version, ticket.pendingRepairResultId!, decision, acceptanceReason))}>
         <label htmlFor="work-decision">验收决定</label>

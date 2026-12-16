@@ -49,8 +49,6 @@ a { color: var(--brand); text-underline-offset: 4px; }
 .reminder-link:hover { color: var(--brand); border-color: #cbd7fb; background: #f2f5ff; }
 .reminder-count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #d9483b; color: white; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
 .site-bar nav a:hover { color: var(--brand); }
-.report-guide dt { margin: 20px 0 4px; font-weight: 650; font-size: 15px; }
-.report-guide dd { margin: 0; color: #526078; line-height: 1.8; }
 .report-main { padding: 32px 0 56px; overflow-wrap: anywhere; }
 .page-heading { margin-bottom: 24px; }
 .page-heading h1 { margin: 0; font-size: clamp(26px, 2.4vw, 32px); font-weight: 700; line-height: 1.35; letter-spacing: -.02em; }

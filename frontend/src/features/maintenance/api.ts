@@ -12,7 +12,7 @@ export interface UploadedFile { id: string; originalName: string; mediaType: str
 const uploadMessages: Record<number, string> = {
   400: '图片不符合要求（仅支持 JPEG、PNG、WebP，每张不超过 50 MiB，合计不超过 100 MiB）。',
   401: '请先使用校内账号登录，再继续操作。',
-  403: '当前账号无法上传图片，请重新登录后再试。',
+  403: '无法上传图片，请重新登录后再试。',
   413: '图片过大，请压缩后重试。',
 };
 

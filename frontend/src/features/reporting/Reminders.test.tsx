@@ -52,7 +52,7 @@ describe('到期提醒', () => {
     expect(await screen.findByRole('heading', { name: '到期提醒' })).toBeVisible();
     expect(await screen.findByRole('link', { name: '走廊照明闪烁' }))
       .toHaveAttribute('href', '/maintenance/tickets/ticket-1');
-    expect(screen.getByText(/每 2 小时持续提醒/)).toBeVisible();
+    expect(screen.getByText(/每 2 小时提醒/)).toBeVisible();
     expect(screen.getByRole('link', { name: '查看并处理工单' }))
       .toHaveAttribute('href', '/maintenance/tickets/ticket-1');
   });

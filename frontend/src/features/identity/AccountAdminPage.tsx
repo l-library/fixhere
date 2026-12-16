@@ -110,7 +110,7 @@ export function AccountAdminPage() {
     setNotice(undefined);
     try {
       policyForm.setFieldsValue(await identityApi.setPolicy(activeTicketLimit));
-      setNotice('在办数量上限已保存');
+      setNotice('同时处理工单上限已保存');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : '保存失败');
     } finally {
@@ -193,10 +193,9 @@ export function AccountAdminPage() {
             ]} />
         </Card>
         <Card title="维修策略" className="wide-card">
-          <Typography.Paragraph>统一计入处理中和待验收工单。调低上限不会撤回已有任务。</Typography.Paragraph>
           <Form form={policyForm} layout="vertical" onFinish={savePolicy} disabled={busy} aria-label="维修策略">
-            <Form.Item name="activeTicketLimit" label="维修人员在办数量上限" rules={[
-              { required: true, message: '请输入在办数量上限' },
+            <Form.Item name="activeTicketLimit" label="同时处理工单上限" rules={[
+              { required: true, message: '请输入同时处理工单上限' },
               { type: 'integer', min: 1, message: '上限必须为正整数' },
             ]}>
               <InputNumber />

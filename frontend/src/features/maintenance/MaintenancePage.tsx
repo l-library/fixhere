@@ -31,7 +31,6 @@ function WorkList({ view }: { view: WorkView }) {
   function next(page: number) { const result = new URLSearchParams(query); result.set('page', String(page)); return `?${result}`; }
   return <>
     <h1>{views[view]}</h1>
-    <p>仅显示当前账号有权处理或查看的工单；在办包含处理中和待验收。</p>
     <section className="report-panel work-list">
       <TicketFilters />
       <Load key={`${view}-${query}`} load={load}>{data => <>
@@ -125,8 +124,7 @@ export default function MaintenancePage() {
         {Object.entries(views).map(([view, label]) => <NavLink key={view} to={`/maintenance/${view}`}>{label}</NavLink>)}
         <NavLink to="/maintenance/reminders">到期提醒</NavLink>
       </nav>
-      <p className="work-emergency">本服务仅处理非紧急公共设施故障。紧急情况请联系学校应急渠道。</p>
-      {loading ? <p role="status">正在检查登录状态…</p> : !me ? <p>请<Link to="/login" state={{ from: location.pathname + location.search }}>登录</Link>后进入维修工作台。</p> : <Routes>
+      {loading ? <p role="status">正在加载…</p> : !me ? <p>请<Link to="/login" state={{ from: location.pathname + location.search }}>登录</Link>后进入维修工作台。</p> : <Routes>
         <Route index element={<Navigate to="pool" replace />} />
         <Route path="pool" element={<WorkList view="pool" />} />
         <Route path="assigned" element={<WorkList view="assigned" />} />

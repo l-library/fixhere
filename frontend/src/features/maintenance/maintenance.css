@@ -2,7 +2,6 @@
 .work-nav, .work-list nav, .work-history nav, .work-actions nav { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin: 16px 0; }
 .work-nav a { padding: 8px 14px; border-radius: 8px; }
 .work-nav a.active { background: #e6edff; color: #2444b8; font-weight: 600; }
-.work-emergency { color: #754d13; font-size: 14px; }
 .work-detail { display: grid; gap: 20px; margin-top: 20px; }
 .work-actions, .work-overview, .work-history, .work-list { padding: 24px; min-width: 0; overflow-wrap: anywhere; }
 .work-actions fieldset { padding: 0; border: 0; min-width: 0; }

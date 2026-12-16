@@ -89,13 +89,13 @@ describe('账号管理', () => {
     const save = vi.spyOn(identityApi, 'setPolicy')
       .mockRejectedValueOnce(new Error('配置保存失败')).mockResolvedValue({ activeTicketLimit: 7 });
     render(<AccountAdminPage />);
-    const limit = await screen.findByRole('spinbutton', { name: '维修人员在办数量上限' });
+    const limit = await screen.findByRole('spinbutton', { name: '同时处理工单上限' });
     await waitFor(() => expect(limit).toHaveValue('5'));
     const form = screen.getByRole('form', { name: '维修策略' });
     for (const value of ['0', '1.5', '']) {
       fireEvent.change(limit, { target: { value } });
       fireEvent.submit(form);
-      await waitFor(() => expect(within(form).getByText(value ? '上限必须为正整数' : '请输入在办数量上限')).toBeVisible());
+      await waitFor(() => expect(within(form).getByText(value ? '上限必须为正整数' : '请输入同时处理工单上限')).toBeVisible());
     }
     expect(save).not.toHaveBeenCalled();
     fireEvent.change(limit, { target: { value: '7' } });
@@ -103,7 +103,7 @@ describe('账号管理', () => {
     expect(await screen.findByText('配置保存失败')).toBeVisible();
     expect(limit).toHaveValue('7');
     fireEvent.submit(form);
-    expect(await screen.findByText('在办数量上限已保存')).toBeVisible();
+    expect(await screen.findByText('同时处理工单上限已保存')).toBeVisible();
     expect(save).toHaveBeenCalledTimes(2);
     expect(save).toHaveBeenLastCalledWith(7);
   });

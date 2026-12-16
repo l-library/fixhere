@@ -75,7 +75,7 @@ export function Conversation({ ticket }: { ticket: TicketDetail }) {
                 <Button disabled={sending || data.page + 1 >= data.totalPages} onClick={() => setTarget({ page: data.page + 1 })}>下一页</Button>
               </nav>
             )}
-            {!ticket.canComment ? <p>当前账号只能查看这张工单的沟通记录。</p> : (
+            {!ticket.canComment ? <p>你只能查看这张工单的沟通记录。</p> : (
               <form onSubmit={event => send(event, data)} className="record-reply">
                 <label htmlFor="report-comment">补充说明</label>
                 <textarea id="report-comment" rows={3} required maxLength={5000} value={text} disabled={sending}

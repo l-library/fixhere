@@ -41,7 +41,7 @@ describe('维修操作', () => {
   });
   it('forbids self acceptance even with reporter and manager roles', () => {
     render(<MemoryRouter><WorkflowActions ticket={{ ...pending, reporterId: 'tech' }} me={{ ...me, roles: ['TECHNICIAN', 'AREA_ADMIN'], managedAreaIds: ['area'] }} active onSaved={vi.fn()} /></MemoryRouter>);
-    expect(screen.getByText(/不能验收或退回自己提交/)).toBeVisible();
+    expect(screen.getByText('自己的维修结果只能由他人验收。')).toBeVisible();
     expect(screen.queryByRole('form', { name: '验收维修结果' })).not.toBeInTheDocument();
   });
   it('preserves repair text and does not replay a stale write', async () => {
@@ -92,7 +92,7 @@ describe('维修操作', () => {
   });
   it('freezes workflow but not an authorized priority edit on inactive references', () => {
     render(<MemoryRouter><WorkflowActions ticket={ticket} me={{ ...me, roles: ['TECHNICIAN', 'AREA_ADMIN'], managedAreaIds: ['area'] }} active={false} onSaved={vi.fn()} /></MemoryRouter>);
-    expect(screen.getByRole('alert')).toHaveTextContent('维修流转暂时冻结');
+    expect(screen.getByRole('alert')).toHaveTextContent('所属区域或类别已停用');
     expect(screen.queryByRole('button', { name: '领取工单' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '保存优先级' })).toBeEnabled();
   });

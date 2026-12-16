@@ -25,11 +25,11 @@ interface Csrf { token: string; headerName: string }
 
 async function fetchCsrf(): Promise<Csrf> {
   const response = await fetch('/api/v1/auth/csrf', { credentials: 'same-origin' });
-  if (!response.ok) throw new Error(`无法获取安全令牌（HTTP ${response.status}）`);
+  if (!response.ok) throw new Error('操作暂时无法完成，请稍后重试。');
   const data: unknown = await response.json();
   if (!data || typeof data !== 'object' || !('token' in data) || typeof data.token !== 'string'
     || !('headerName' in data) || typeof data.headerName !== 'string') {
-    throw new Error('安全令牌响应格式无效');
+    throw new Error('操作暂时无法完成，请稍后重试。');
   }
   return { token: data.token, headerName: data.headerName };
 }
@@ -51,7 +51,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       if (problem && typeof problem === 'object' && 'detail' in problem
         && typeof problem.detail === 'string') detail = problem.detail;
     } catch { /* response had no JSON body */ }
-    throw new Error(detail || `请求失败（HTTP ${response.status}）`);
+    throw new Error(detail || '操作未完成，请稍后重试。');
   }
   if (response.status === 204) return undefined as T;
   return await response.json() as T;

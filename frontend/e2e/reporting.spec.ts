@@ -68,7 +68,7 @@ test('a reporter reviews AI suggestions, submits and tracks a repair request', a
   await expect(page.getByText('必填项 4 / 5')).toBeVisible();
   await capture('form');
 
-  await page.getByRole('button', { name: '生成草稿并查重' }).click();
+  await page.getByRole('button', { name: 'AI 帮我整理' }).click();
   await expect(page.getByRole('heading', { name: '可能是同一处故障' })).toBeVisible();
   await expect(page.getByText('照明闪烁', { exact: true })).toBeVisible();
   await expect(page.getByText('处理中', { exact: true })).toBeVisible();
