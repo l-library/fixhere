@@ -110,16 +110,30 @@ class DuplicateMatchingTest {
         }
     }
 
-    @Test
-    void keepsReverseRowMatchesAndRejectsOnlyConflictsFromTheSameOrigin() {
-        var reverse = candidate("靠窗座椅松动", "从后数第三排靠窗座椅");
-        var different = candidate("靠窗座椅松动", "从前数第三排靠窗座椅");
-        var result = assistant().suggest(new ReportAssistant.Input("靠窗座椅松动", "从前数第二排靠窗座椅",
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "从前数|从后数|从后数第3排",
+            "从北往南数|从南往北数|从南数第3排"
+    })
+    void keepsReverseRowMatchesAndRejectsOnlyConflictsFromTheSameOrigin(
+            String forward, String backward, String expectedHint) {
+        var reverse = candidate("靠窗座椅松动", backward + "第三排靠窗座椅");
+        var different = candidate("靠窗座椅松动", forward + "第三排靠窗座椅");
+        var result = assistant().suggest(new ReportAssistant.Input("靠窗座椅松动", forward + "第二排靠窗座椅",
                 "教学楼", "", List.of(), List.of(reverse, different)));
         assertThat(result.matchingAvailable()).isTrue();
         assertThat(result.matches()).extracting(Match::ticketId).containsExactly(reverse.id());
         assertThat(requests).anySatisfy(data -> assertThat(mapper.readTree(data)
-                .at("/candidates/0/locationText").asString()).contains("从后数第3排").doesNotContain("靠窗座椅"));
+                .at("/candidates/0/locationText").asString()).contains(expectedHint).doesNotContain("靠窗座椅"));
+    }
+
+    @Test
+    void unknownRowOriginNeitherVetoesTheMatchNorLeaksTheLandmark() {
+        var existing = candidate("靠窗座椅松动", "从讲台数第三排靠窗座椅");
+        var result = assistant().matchOnly("靠窗座椅松动", "第二排靠窗座椅", existing);
+        assertThat(result.matches()).extracting(Match::ticketId).containsExactly(existing.id());
+        assertThat(requests).singleElement().satisfies(data ->
+                assertThat(data).doesNotContain("讲台", "第三排", "第3排"));
     }
 
     @Test

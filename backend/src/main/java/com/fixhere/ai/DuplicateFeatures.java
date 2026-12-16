@@ -10,9 +10,15 @@ public final class DuplicateFeatures {
     private static final String NUMBER = "([0-9]{1,3}|[一二三四五六七八九]?十[一二三四五六七八九]?|[一二三四五六七八九])";
     private static final Pattern ORDINAL = Pattern.compile(
             "(?:从|自)?([左右])(?:边|侧)?(?:数|起)(?:第)?" + NUMBER + "(个|只|盏|张|扇|台|座)");
-    private static final Pattern ROW = Pattern.compile(
-            "最后一排|末排|首排|(?:(?:(?:从|自)?([前后左右])(?:面|边|侧)?(?:[往向][前后左右])?(?:数|起)|倒数)\\s*第?|第)"
-            + "\\s*" + NUMBER + "\\s*排");
+    private static final Pattern ROW = Pattern.compile("最后一排|末排|首排|(?:第|(?<=[数起]))" + NUMBER + "排");
+    private static final int ROW_CONTEXT = 40;
+    private static final String DIRECTION = "[前后左右东南西北]";
+    private static final String TOWARD = "[往向到至]" + DIRECTION + "[面边侧方]?";
+    private static final Pattern ROW_ORIGIN = Pattern.compile(
+            "(?:[从自由]?(" + DIRECTION + ")[面边侧方]?(?:" + TOWARD + "(?:开始)?[数起]?|(?:开始)?[数起])|倒数)$");
+    // A leftover counting cue means we missed the origin, e.g. the “南” in “从门口往南数” is a destination.
+    private static final Pattern UNPARSED_ORIGIN = Pattern.compile(
+            "(?:[数起往向到至]|(?:开始|起点|数起)的?|(?:从|由|自(?!习))[^，,。;；!?！？排\\r\\n]*)$");
     private static final Pattern POLE = Pattern.compile("(?:路灯杆?|灯杆)(?:编号)?" + NUMBER + "号");
     private static final Pattern TAP_DRY = Pattern.compile(
             "龙头(?:并)?(?:没有|没|不|未)(?:再)?(?:漏|滴水|渗水)|(?:不是|并非)水?龙头(?:漏水|滴水|渗水)");
@@ -30,16 +36,22 @@ public final class DuplicateFeatures {
 
     private record Ordinal(String direction, int number, String unit) {}
     private record Row(String origin, int number) {
-        static Row parse(Matcher match) {
-            return switch (match.group()) {
-                case "首排" -> new Row("", 1);
-                case "末排", "最后一排" -> new Row("", -1);
-                default -> {
-                    String direction = match.group(1);
-                    if (direction == null) direction = match.group().startsWith("倒数") ? "后" : "";
-                    yield new Row(direction, DuplicateFeatures.number(match.group(2)));
-                }
+        static Row parse(String text, Matcher match) {
+            int start = match.start();
+            int context = Math.max(0, start - ROW_CONTEXT);
+            var prefix = ROW_ORIGIN.matcher(text).region(context, start);
+            String direction = "";
+            if (prefix.find()) {
+                direction = prefix.group(1) == null ? "后" : prefix.group(1);
+                start = prefix.start();
+            }
+            if (UNPARSED_ORIGIN.matcher(text).region(context, start).find()) return null;
+            int index = switch (match.group()) {
+                case "首排" -> 1;
+                case "末排", "最后一排" -> -1;
+                default -> DuplicateFeatures.number(match.group(1));
             };
+            return new Row(direction, index);
         }
 
         boolean conflictsWith(Row other) {
@@ -73,7 +85,8 @@ public final class DuplicateFeatures {
     public DuplicateFeatures(String description, String location) {
         String text = location + "，" + description;
         ordinal = unique(ORDINAL, text, m -> new Ordinal(m.group(1), number(m.group(2)), m.group(3)));
-        row = unique(ROW, text, Row::parse);
+        String compact = text.replaceAll("[ \\t]+", "");
+        row = unique(ROW, compact, m -> Row.parse(compact, m));
         pole = unique(POLE, text, m -> number(m.group(1)));
         leak = leakSource(description);
         var station = STATION.matcher(location);
@@ -101,7 +114,7 @@ public final class DuplicateFeatures {
         T value = null;
         while (matcher.find()) {
             T next = extract.apply(matcher);
-            if (value != null && !value.equals(next)) return null;
+            if (next == null || value != null && !value.equals(next)) return null;
             value = next;
         }
         return value;

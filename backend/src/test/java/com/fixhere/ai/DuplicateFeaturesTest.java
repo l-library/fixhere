@@ -28,6 +28,18 @@ class DuplicateFeaturesTest {
             "从后数第一排|最后一排|false",
             "从前数第二排|前起第２排|false",
             "从前数第二排或从后数第二排|从前数第三排|false",
+            "从北往南数第二排靠窗座椅|从南往北数第三排靠窗座椅|false",
+            "自西向东数第二排|从东向西数第三排|false",
+            "从北往南数第二排|北侧起第三排|true",
+            "由东向西数第二排|从东数第三排|true",
+            "从讲台数第二排|从过道数第三排|false",
+            "从门口往南数第二排|从南数第三排|false",
+            "从讲台数第二排或第二排|第三排|false",
+            "讲台起第三排|第二排|false",
+            "从北往南第二排|从南往北第三排|false",
+            "从北往南第二排|北起第三排|true",
+            "自习室第二排|自习室第三排|true",
+            "由讲台往后数第二排|从后数第三排|false",
             "从左数第三个|左起第二个|true",
             "从左数第二个|从右数第三个|false",
             "从左数第二张桌子|从左数第三盏灯|false",
@@ -38,6 +50,15 @@ class DuplicateFeaturesTest {
         var right = features("", otherPlace);
         assertThat(left.conflictsWith(right)).isEqualTo(conflict);
         assertThat(right.conflictsWith(left)).isEqualTo(conflict);
+    }
+
+    @Test
+    void onlyRecognizedRowOriginsCanContributeLocationHints() {
+        assertThat(features("", "从北往南数第二排").placeHint()).isEqualTo("从北数第2排");
+        assertThat(features("", "自西向东数第三排").placeHint()).isEqualTo("从西数第3排");
+        assertThat(features("", "从 东 侧 往 西 数 第 ２ 排").placeHint()).isEqualTo("从东数第2排");
+        assertThat(features("", "从讲台数第二排").placeHint()).isEmpty();
+        assertThat(features("", "从门口往南数第二排").placeHint()).isEmpty();
     }
 
     @ParameterizedTest
