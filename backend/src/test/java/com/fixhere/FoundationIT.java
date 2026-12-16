@@ -39,11 +39,13 @@ class FoundationIT {
     @Test
     void migrationCreatesTheFoundationAndSharedTicketTables() {
         assertThat(jdbc.queryForList("select version from public.flyway_schema_history where success = true", String.class))
-                .contains("1", "2", "3");
+                .contains("1", "2", "3", "4");
         assertThat(jdbc.queryForObject("select count(*) from information_schema.schemata where schema_name = 'fixhere'",
                 Integer.class)).isEqualTo(1);
         assertThat(jdbc.queryForList("select table_name from information_schema.tables where table_schema = 'fixhere'",
-                String.class)).contains("ticket", "repair_result", "ticket_event", "ticket_comment", "ticket_follow");
+                String.class)).contains("ticket", "repair_result", "ticket_event", "ticket_comment", "ticket_follow",
+                "account", "account_role", "repair_scope", "managed_area",
+                "area", "repair_category", "campus_map", "map_marker", "stored_file", "repair_policy");
     }
 
     @Test
@@ -57,11 +59,11 @@ class FoundationIT {
     }
 
     @Test
-    void missingDirectoryDoesNotGrantReportAccess() throws Exception {
+    void anUntrustedSessionPrincipalDoesNotGrantReportAccess() throws Exception {
         mvc.perform(get("/api/v1/reports/options")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/reports/options").with(user("without-directory")))
-                .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.code").value("DIRECTORY_UNAVAILABLE"));
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"));
     }
 
     @Test

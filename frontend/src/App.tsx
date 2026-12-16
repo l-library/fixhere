@@ -1,19 +1,44 @@
 import { lazy, Suspense } from 'react';
-import { ConfigProvider } from 'antd';
+import { Alert, ConfigProvider, Typography } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
-import { Link, Route, Routes } from 'react-router-dom';
+import { Link, Navigate, Route, Routes } from 'react-router-dom';
+import { AuthProvider, useAuth } from './features/identity/AuthContext';
+import { LoginPage } from './features/identity/LoginPage';
+import { AccountAdminPage } from './features/identity/AccountAdminPage';
+import { LocationAdminPage } from './features/locations/LocationAdminPage';
 import { FoundationPage } from './FoundationPage';
 
 const ReportPage = lazy(() => import('./features/reporting/ReportPage'));
 
+function AdminRoute({ children }: { children: React.ReactNode }) {
+  const { me, loading } = useAuth();
+  if (loading) return <main className="page"><Typography.Text>正在检查登录状态…</Typography.Text></main>;
+  if (!me) return <Navigate to="/login" replace />;
+  if (!me.roles.includes('SYSTEM_ADMIN')) {
+    return <main className="page"><Alert type="error" title="无权访问" description="需要系统管理职责。" /></main>;
+  }
+  return children;
+}
+
+function AppRoutes() {
+  return (
+    <Routes>
+      <Route path="/" element={<FoundationPage />} />
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/admin/accounts" element={<AdminRoute><AccountAdminPage /></AdminRoute>} />
+      <Route path="/admin/locations" element={<AdminRoute><LocationAdminPage /></AdminRoute>} />
+      <Route path="/reports/*" element={<Suspense fallback={<main className="report-main" role="status">正在打开报修工作台…</main>}><ReportPage /></Suspense>} />
+      <Route path="*" element={<main className="page"><Typography.Title>页面不存在</Typography.Title><Link to="/">返回首页</Link></main>} />
+    </Routes>
+  );
+}
+
 export function App() {
   return (
     <ConfigProvider locale={zhCN} theme={{ token: { colorPrimary: '#335ef5', borderRadius: 9, fontFamily: 'inherit' } }}>
-      <Routes>
-        <Route path="/" element={<FoundationPage />} />
-        <Route path="/reports/*" element={<Suspense fallback={<main className="report-main" role="status">正在打开报修工作台…</main>}><ReportPage /></Suspense>} />
-        <Route path="*" element={<main className="report-main"><h1>页面不存在</h1><Link to="/">返回首页</Link></main>} />
-      </Routes>
+      <AuthProvider>
+        <AppRoutes />
+      </AuthProvider>
     </ConfigProvider>
   );
 }

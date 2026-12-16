@@ -2,7 +2,7 @@
 
 校园设施故障定位与协同维修系统 · [CST3492 Assignment B](docs/AY202627S1-CST3492-Assignment-B.md) · [GitHub 仓库](https://github.com/l-library/fixhere)
 
-**报修工作台** 已接入共享工单模型。登录后可在 `/reports` 新建报修，查看自己的工单、补充说明、浏览脱敏摘要、关注和取消关注。AI 建议可选。正式登录、校园目录、地图、受控附件和维修流程 API 待对应模块接入。需求见 [SRS 0.3](docs/SRS.md)，背景见[原项目方案](docs/项目方案.md)。
+**当前是可运行的工程骨架，已集成 A 的账号/位置/文件能力与 B 的报修工作台。** A 提供状态接口、Session 登录与 CSRF、账号与配对范围授权、区域/类别/地图标记、受控上传下载；B 提供报修工作台：登录后可在 `/reports` 新建报修，查看自己的工单、补充说明、浏览脱敏摘要、关注和取消关注，AI 建议可选。已具备安全与错误处理、OpenAPI、数据库迁移及回归测试；C 的维修流转业务接口尚待接入。目标需求见 [SRS 0.3](docs/SRS.md)，[原项目方案](docs/项目方案.md)保留为背景。
 
 [独立演示](#成员-b-独立演示) · [接口示例](API.md#报修工作台) · [Issue #3](https://github.com/l-library/fixhere/issues/3) · [PR #4](https://github.com/l-library/fixhere/pull/4)
 
@@ -18,23 +18,23 @@
 浏览器 → Vite（开发）或 Nginx（Compose）→ /api → Spring MVC → PostgreSQL
 ```
 
-- `backend/`：`system` 状态接口、`config` 基础设施、`tickets` 共享工单、报修查询及内部流转、`ai` 建议服务。创建工单与提交事件在同一事务写入。
-- `frontend/`：首页保留工程连接检查，`/reports` 下提供新建报修、我的工单、工单摘要和我的关注。
+- `backend/`：`system` 状态接口与 `config` 基础设施；`identity` 提供 Session 登录、账号/职责/配对范围授权和在办上限策略，`locations` 提供区域、类别、地图与标记，`files` 提供受控上传下载；`tickets` 提供共享工单、报修查询、评论/关注及内部流转，`ai` 建议服务。V3 增加评论/关注与查重索引，V4 增加 A 的身份/位置/文件表；创建工单与提交事件在同一事务写入。业务按职责逐步增加，使用 Controller → Service → Repository。
+- `frontend/`：中文页面，通过 fetch 请求真实后端；`features/identity` 与 `features/locations` 为 A 的登录与配置界面，`features/reporting` 为 B 的报修工作台，`/reports` 下提供新建报修、我的工单、工单摘要和我的关注。不展示伪造业务数据。
 - `compose.yaml`：数据库和上传卷持久化；后端不暴露宿主机端口。
 
 ## 报修联调
 
-- [ReportDirectory](backend/src/main/java/com/fixhere/tickets/ReportDirectory.java) 由校园模块适配当前有效账号、区域、类别、维修资格配对和管理区域。提交在事务内按[协作契约](docs/ac-contract.md)先锁账号并重验身份，再调用 `lockActiveReferences` 依次锁区域和类别。未登录或账号停用返回 401，已认证但尚无目录适配器返回 503。独立演示使用固定测试目录。
-- 保留主分支 [V2](backend/src/main/resources/db/migration/V2__ticket_core.sql) 的工单、维修结果与事件表，[V3](backend/src/main/resources/db/migration/V3__ticket_comments_and_follows.sql) 增加评论、关注及查重索引。详情与评论共用访问判断，历史处理人可以只读访问，普通关注者只能看到摘要。受控文件服务接入前只能提交文字，非空附件列表会被拒绝。
+- [ReportDirectory](backend/src/main/java/com/fixhere/tickets/ReportDirectory.java) 已由 A 的 `IdentityReportDirectory` 适配当前有效账号、区域、类别、维修资格配对和管理区域；系统管理职责不自动扩大工单权限。提交在事务内按[协作契约](docs/ac-contract.md)先锁账号并重验身份，再调用 `lockActiveReferences` 依次锁区域和类别。未登录或账号停用返回 401，生产运行使用真实目录，不再因缺少适配器返回 503。独立演示也通过隔离库中的测试账号与目录行复用这一适配器。
+- 保留主分支 [V2](backend/src/main/resources/db/migration/V2__ticket_core.sql) 的工单、维修结果与事件表，[V3](backend/src/main/resources/db/migration/V3__ticket_comments_and_follows.sql) 增加评论、关注及查重索引。详情与评论共用访问判断，历史处理人可以只读访问，普通关注者只能看到摘要。工单附件绑定接入前只能提交文字，非空附件列表会被拒绝；文件服务支持 JPEG/PNG/WebP，按实际内容解码并校验像素上限。
 - **从旧评审版升级** 已执行过 `V2__reporting.sql` 的实验库与共享 V2 不兼容。请保留旧库并另用新库或独立 Compose 项目，例如 `docker compose -p fixhere-v3 --profile app up -d --build --wait`。勿删除卷或改写 Flyway 历史。旧演示请在原启动终端按 Ctrl+C，等待端口释放。新版使用独立目录和数据库，不会迁移或覆盖旧演示数据。如编译目录残留旧报修包或迁移，在 `backend` 执行 `./mvnw clean` 后再构建。
 - AI 使用兼容 Chat Completions 的服务。[同济大学信息办](https://nic.tongji.edu.cn/fwzn/kyfw/rgznfwpt.htm)列出了校内服务与可用模型示例。`.env.example` 预填 `https://agi.tongji.edu.cn/v1`、`DeepSeek-V4.1-Flash` 和 25 秒超时，实际可用模型以本人的校内账号为准。密钥 `FIXHERE_AI_API_KEY` 只交给后端。后端仅在地址、模型和密钥全部配置时才调用 AI，缺少其中任一项时仍可手动报修。[API 约定](API.md)说明了查重边界。
 
 ### 成员 B 独立演示
 
-正式账号和校园目录接入前，可在 macOS 或 Linux 上运行[测试入口](backend/src/test/java/com/fixhere/demo/LocalDemo.java)。需要 Java 21、Node 24、Python 3.10+ 及 PostgreSQL 17 命令行工具，先在 `frontend` 下执行 `npm ci`。以下命令在仓库根目录执行。
+正式账号和校园目录接入前，可在 macOS 或 Linux 上运行[测试入口](backend/src/test/java/com/fixhere/demo/LocalDemo.java)。需要 Java 21、Node 24、Python 3.10+ 及 PostgreSQL 17 命令行工具，先在 `frontend` 下执行 `npm ci`。以下命令在仓库根目录执行。演示现在使用真实 A 表与授权目录；尚未补齐 A 引用的旧实验库不能直接应用 V4，请保留原库，改用新的隔离环境，不要清库或改写迁移历史。
 
 1. 运行 `python3 scripts/demo.py`，依赖已缓存时可追加 `--offline`。入口使用 Maven 测试类路径，自动创建独立数据库和演示密码，默认完全关闭模型调用。
-2. 打开 [本机登录页](http://127.0.0.1:15173/login)，用户名为 `demo`，随机密码保存在本机 `.demo-v3/login.txt`。只填写虚构报修内容。前端、接口、独立数据库分别在 127.0.0.1 的 15173、18081、55439 端口运行。演示账号和地点仅存在于测试代码，工单保存到 `fixhere_b_demo_v3`。
+2. 打开 [本机登录页](http://127.0.0.1:15173/login)，用户名为 `demo`，随机密码保存在本机 `.demo-v3/login.txt`。只填写虚构报修内容。前端、接口、独立数据库分别在 127.0.0.1 的 15173、18081、55439 端口运行。测试入口将演示账号和地点写入隔离库的真实 A 表，工单保存到 `fixhere_b_demo_v3`；正式应用不自动装载演示数据。
 3. 另开终端运行 `python3 scripts/check_demo.py --manual`。脚本新增一张虚构报修，检查登录、CSRF、提交、沟通、关注、取消关注和 AI 降级。按 Ctrl+C 或另运行 `python3 scripts/demo.py --stop` 正常退出。重启后运行 `python3 scripts/check_demo.py --verify-only` 复查原工单，不新增记录。
 4. 如需校内实测，先停止当前演示。没有 `.env` 时从 `.env.example` 复制，填写个人密钥，再运行 `python3 scripts/demo.py --campus`。该模式限定同济网关。点击 AI 助手或主动执行 `python3 scripts/check_demo.py --live` 才会消耗额度。每次辅助请求最多发起两次模型调用，分别生成草稿和查重。测试使用虚构工单，输出仅显示检查结果。效果评估另见[样本与标注说明](docs/ai4se/evidence/report-duplicates.md)。
 
@@ -100,17 +100,22 @@ Set-Location backend
 | `frontend/` | `npx playwright install chromium`、`npm run test:e2e` | 先启动完整 Compose，验证真实链路；改端口时设置 `PLAYWRIGHT_BASE_URL` |
 | 根目录 | `plantuml -tsvg -charset UTF-8 "docs/diagrams/*.puml"` | 修改 PUML 后重新生成 SVG，需 PlantUML / Graphviz |
 
+新增的 `frontend/e2e/identity-reporting.spec.ts` 不模拟业务接口，验证真实登录、普通账号报修及旧 Session 拒绝。仅在隔离环境导出 `FIXHERE_BOOTSTRAP_ADMIN_USERNAME` 和 `FIXHERE_BOOTSTRAP_ADMIN_PASSWORD` 后运行；未提供时会明确跳过该项。CI 自动生成独立凭据并执行此测试，不调用真实 AI。
+
 Windows Maven 命令换成 `.\mvnw.cmd`。Playwright 若提示缺系统库，交由操作者确认安装，不自动提权。
 
 ## 必要提醒
 
 - `.env`、密钥和备份不提交 Git，不把 AI 密钥放进 `VITE_*`。新增容器配置须显式传入 Compose，不能只写进 `.env`。
 - `down` 保留卷，**`down -v` 会删除数据库与文件**。修改 `.env` 也不会修改已有数据库账号的密码。
-- 正式启动无默认账号或演示数据。Flyway 历史固定在 `public`，后续业务实体显式使用 `fixhere` schema。
-- 默认配置仅供本地演示；对外部署另行确认 TLS、Cookie Secure 和备份恢复。本地演示记录见 [B-IMP-001](docs/ai4se/B-IMP-001-reporting.md)。Windows、完整恢复流程和查重效果仍待验证。
+- 无默认账号或演示数据；首次启动前如需初始管理员，须显式设置 `FIXHERE_BOOTSTRAP_ADMIN_USERNAME` 与 `FIXHERE_BOOTSTRAP_ADMIN_PASSWORD`，未设置则不创建账号。Flyway 历史固定在 `public`，业务实体显式使用 `fixhere` schema。
+- 工单模型已通过 V4 补齐账号/区域/类别外键。内部流转检查版本、状态、当前处理人/结果、自验收及文本约束，并返回待保存事件，不自行持久化或授权。创建工单与 SUBMITTED 事件须由 B 的业务 Service 同事务保存；C 的共同业务入口仍须先按契约加锁并重验授权、引用与在办上限，再原子保存工单/结果/事件，`version` 不能代替人员级并发控制。
+- A 已提供 `requireCurrentAccountId`、`findEnabledAccess`、`lockAccountsForUpdate`、`lockActiveTicketLimitForRead`、`lockActiveReferences` 与 `findEligibleTechnicians` 内部调用，B/C 须加入同一外层事务，不得新增反向补锁。受控文件绑定与下载须复用上传者/权限判断，不能凭任意 fileId 读取他人文件。
+- V4 的图片解码上限为 4000 万像素，属于 A 的保守实现判断（SRS 第 9 节仍待细化）；已用隔离 PostgreSQL 验证锁后停用/撤权重查、账号锁持有范围及配置共享锁阻止并发降限；C 的完整分配/验收竞争协议仍待接入验证。
+- 默认配置仅供本地演示；对外部署另行确认 TLS、Cookie Secure 和备份恢复。本地演示记录见 [B-IMP-001](docs/ai4se/B-IMP-001-reporting.md)。Windows、远程 CI、真实 AI、完整恢复流程和查重效果尚未实测。
 
 ## 协作文档
 
-- [SRS](docs/SRS.md)：需求与图；[API](API.md)：接口约定，具体接口看 OpenAPI。
+- [SRS](docs/SRS.md)：需求与图；[API](API.md)：接口约定，具体接口看 OpenAPI；[A/C 协作契约](docs/ac-contract.md)：已确认的身份、范围、配置与行锁接入约定；A 侧内部调用与真实报修目录已接通，C 工作流联调与完整并发验收待完成。
 - [CONVENTIONS](CONVENTIONS.md)：Git、PR、需求变更和 AI4SE 规则；[AGENTS](AGENTS.md)：agent 执行边界。
 - [AI4SE 记录](docs/ai4se/)：关键判断及必要证据。正式报告和幻灯片使用英文，按课程要求整理，不把骨架当作最终产品交付。
