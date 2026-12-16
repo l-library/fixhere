@@ -1,6 +1,8 @@
 package com.fixhere.tickets;
 
 import com.fixhere.identity.AccountPrincipal;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -93,6 +95,42 @@ class MaintenanceIT {
             read(path(id, "repair-results"), actor).andExpect(status().isNotFound());
         }
         mutate(patch(path(id, "priority")), manager, Map.of("priority", "HIGH", "expectedVersion", 6)).andExpect(status().isConflict());
+    }
+
+    @Test void projectsTicketAndRepairResultAttachmentsByOwnerInStableOrder() throws Exception {
+        UUID id = submit(area, category);
+        mutate(post(path(id, "claim")), technician, version(0)).andExpect(status().isOk());
+        String result1 = repair(id, technician, 1, "首轮修复");
+        acceptance(id, reporter, result1, "REJECT", "仍异常", 2).andExpect(status().isOk());
+        String result2 = repair(id, technician, 3, "二轮修复");
+
+        Instant base = Instant.parse("2026-12-16T00:00:00Z");
+        UUID ticketLate = new UUID(0, 3), ticketEarly = new UUID(0, 1), ticketMiddle = new UUID(0, 2);
+        attachment(ticketLate, id, "TICKET", id, technician, base.plusSeconds(3));
+        attachment(ticketEarly, id, "TICKET", id, technician, base.plusSeconds(1));
+        attachment(ticketMiddle, id, "TICKET", id, technician, base.plusSeconds(2));
+        UUID oldResult = new UUID(0, 4), pendingLow = new UUID(0, 5), pendingHigh = new UUID(0, 6);
+        attachment(oldResult, id, "REPAIR_RESULT", UUID.fromString(result1), technician, base.plusSeconds(4));
+        attachment(pendingHigh, id, "REPAIR_RESULT", UUID.fromString(result2), technician, base.plusSeconds(5));
+        attachment(pendingLow, id, "REPAIR_RESULT", UUID.fromString(result2), technician, base.plusSeconds(5));
+        UUID commentFile = new UUID(0, 7);
+        attachment(commentFile, id, "COMMENT", UUID.randomUUID(), technician, base.plusSeconds(6));
+
+        getTicket(id, reporter).andExpect(status().isOk())
+                .andExpect(jsonPath("$.attachmentIds.length()").value(3))
+                .andExpect(jsonPath("$.attachmentIds[0]").value(ticketEarly.toString()))
+                .andExpect(jsonPath("$.attachmentIds[1]").value(ticketMiddle.toString()))
+                .andExpect(jsonPath("$.attachmentIds[2]").value(ticketLate.toString()))
+                .andExpect(jsonPath("$.pendingRepairResult.attachmentIds.length()").value(2))
+                .andExpect(jsonPath("$.pendingRepairResult.attachmentIds[0]").value(pendingLow.toString()))
+                .andExpect(jsonPath("$.pendingRepairResult.attachmentIds[1]").value(pendingHigh.toString()));
+        read(path(id, "repair-results"), reporter).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value(result1))
+                .andExpect(jsonPath("$.items[0].attachmentIds[0]").value(oldResult.toString()))
+                .andExpect(jsonPath("$.items[1].id").value(result2))
+                .andExpect(jsonPath("$.items[1].attachmentIds.length()").value(2))
+                .andExpect(jsonPath("$.items[1].attachmentIds[0]").value(pendingLow.toString()))
+                .andExpect(jsonPath("$.items[1].attachmentIds[1]").value(pendingHigh.toString()));
     }
 
     @Test void poolAndManagedListsIntersectExactScopesBeforeFiltersAndPagination() throws Exception {
@@ -358,4 +396,10 @@ class MaintenanceIT {
         return new AccountPrincipal(id, name, "unused", List.of());
     }
     private void scope(AccountPrincipal actor, UUID areaId, UUID categoryId) { jdbc.update("insert into fixhere.repair_scope values (?,?,?)", actor.getAccountId(), areaId, categoryId); }
+    private void attachment(UUID fileId, UUID ticketId, String kind, UUID ownerId, AccountPrincipal uploader, Instant at) {
+        jdbc.update("insert into fixhere.stored_file(id,storage_key,original_name,media_type,size_bytes,uploader_id,bound,created_at) values (?,?,?,'image/png',1,?,true,?)",
+                fileId, "attachment-" + fileId, "照片.png", uploader.getAccountId(), Timestamp.from(at));
+        jdbc.update("insert into fixhere.ticket_attachment(file_id,ticket_id,owner_kind,owner_id,created_at) values (?,?,?,?,?)",
+                fileId, ticketId, kind, ownerId, Timestamp.from(at));
+    }
 }

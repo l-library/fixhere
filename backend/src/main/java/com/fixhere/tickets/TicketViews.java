@@ -1,11 +1,12 @@
 package com.fixhere.tickets;
 
 import static com.fixhere.tickets.ReportDtos.*;
+import static com.fixhere.tickets.TicketAttachments.OwnerKind.REPAIR_RESULT;
+import static com.fixhere.tickets.TicketAttachments.OwnerKind.TICKET;
 
 import com.fixhere.tickets.ReportDirectory.RepairScope;
 import com.fixhere.tickets.ReportDirectory.Reporter;
 import jakarta.persistence.EntityManager;
-import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -13,10 +14,12 @@ import org.springframework.stereotype.Component;
 class TicketViews {
     private final JdbcClient jdbc;
     private final EntityManager entities;
+    private final TicketAttachments attachments;
 
-    TicketViews(JdbcClient jdbc, EntityManager entities) {
+    TicketViews(JdbcClient jdbc, EntityManager entities, TicketAttachments attachments) {
         this.jdbc = jdbc;
         this.entities = entities;
+        this.attachments = attachments;
     }
 
     boolean canComment(Ticket ticket, Reporter viewer) {
@@ -44,12 +47,13 @@ class TicketViews {
         if (t.getPendingRepairResultId() != null) {
             var result = entities.find(RepairResult.class, t.getPendingRepairResultId());
             pending = new Result(result.getId(), t.getId(), result.getSubmittedById(),
-                    result.getDescription(), result.getCreatedAt(), List.of());
+                    result.getDescription(), result.getCreatedAt(), attachments.forOwner(REPAIR_RESULT, result.getId()));
         }
         return new TicketDetail(t.getId(), t.getReporterId(), t.getAreaId(), t.getCategoryId(), t.getTitle(),
                 t.getOriginalDescription(), t.getDescription(), t.getLocationText(), t.getStatus(), t.getPriority(),
                 t.getAssigneeId(), t.getPendingRepairResultId(), t.getVersion(), t.getCreatedAt(), t.getUpdatedAt(),
-                List.of(), pending, viewer.areaName(t.getAreaId()), viewer.categoryName(t.getCategoryId()),
+                attachments.forOwner(TICKET, t.getId()), pending,
+                viewer.areaName(t.getAreaId()), viewer.categoryName(t.getCategoryId()),
                 canComment(t, viewer));
     }
 

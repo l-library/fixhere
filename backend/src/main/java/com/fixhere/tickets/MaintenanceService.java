@@ -2,6 +2,7 @@ package com.fixhere.tickets;
 
 import static com.fixhere.tickets.MaintenanceDtos.*;
 import static com.fixhere.tickets.ReportDtos.*;
+import static com.fixhere.tickets.TicketAttachments.OwnerKind.REPAIR_RESULT;
 
 import com.fixhere.config.ApiProblemException;
 import com.fixhere.identity.AccountAccess;
@@ -30,15 +31,17 @@ class MaintenanceService {
     private final ReportDirectory directory;
     private final TicketViews views;
     private final TicketLists lists;
+    private final TicketAttachments attachments;
     private final EntityManager entities;
     private final JdbcClient jdbc;
 
     MaintenanceService(IdentityService identity, ReportDirectory directory, TicketViews views,
-                       TicketLists lists, EntityManager entities, JdbcClient jdbc) {
+                       TicketLists lists, TicketAttachments attachments, EntityManager entities, JdbcClient jdbc) {
         this.identity = identity;
         this.directory = directory;
         this.views = views;
         this.lists = lists;
+        this.attachments = attachments;
         this.entities = entities;
         this.jdbc = jdbc;
     }
@@ -219,7 +222,8 @@ class MaintenanceService {
                 .setParameter("id", id).getSingleResult();
         var items = entities.createQuery("select r from RepairResult r where r.ticketId=:id order by r.createdAt, r.id", RepairResult.class)
                 .setParameter("id", id).setFirstResult(offset).setMaxResults(size).getResultList().stream()
-                .map(r -> new Result(r.getId(), r.getTicketId(), r.getSubmittedById(), r.getDescription(), r.getCreatedAt(), List.<UUID>of())).toList();
+                .map(r -> new Result(r.getId(), r.getTicketId(), r.getSubmittedById(), r.getDescription(), r.getCreatedAt(),
+                        attachments.forOwner(REPAIR_RESULT, r.getId()))).toList();
         return ReportPage.of(items, page, size, count);
     }
 
