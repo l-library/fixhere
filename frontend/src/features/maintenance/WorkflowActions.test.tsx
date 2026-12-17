@@ -14,7 +14,7 @@ const ticket: TicketDetail = {
   id: 'ticket', reporterId: 'reporter', reporterName: '报修同学', areaId: 'area', areaName: '测试区域', categoryId: 'category', categoryName: '照明',
   title: '灯光故障', originalDescription: '灯光闪烁', description: '灯光闪烁', locationText: '走廊',
   status: 'UNCLAIMED', priority: 'NORMAL', assigneeId: null, assigneeName: null, version: 7,
-  createdAt: '2026-12-16T00:00:00Z', updatedAt: '2026-12-16T00:00:00Z', attachmentIds: [],
+  createdAt: '2026-12-16T00:00:00Z', updatedAt: '2026-12-16T00:00:00Z', attachmentIds: [], firstReminderAt: '2026-12-16T04:00:00Z',
   pendingRepairResultId: null, pendingRepairResult: null, canComment: true,
 };
 const me: Me = { id: 'tech', username: 'tech', displayName: '维修人员', roles: ['TECHNICIAN'],

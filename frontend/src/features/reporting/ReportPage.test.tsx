@@ -21,6 +21,7 @@ const summary: TicketSummary = {
 };
 const ticket: TicketDetail = {
   ...metadata, id: 'mine', status: 'UNCLAIMED', title: '灯管闪烁', reporterId: 'user', reporterName: '报修同学', version: 0,
+  firstReminderAt: '2026-12-01T10:30:00Z',
   originalDescription: '阅览室灯闪', description: '阅览室灯闪', locationText: '东侧', canComment: true,
   pendingRepairResultId: null, pendingRepairResult: null, attachmentIds: [], assigneeId: null, assigneeName: null,
 };
@@ -544,6 +545,20 @@ describe('报修和沟通图片', () => {
       expect(within(links).getByRole('link', { name: '下载图片 1' }))
         .toHaveAttribute('href', `/api/v1/tickets/mine/attachments/${id}`);
     }
+  });
+
+  it('shows the first deadline reminder on my ticket list', async () => {
+    vi.spyOn(reports, 'mine').mockResolvedValue(page(ticket));
+    open('/reports/mine');
+    expect(await screen.findByText(/之后每 1 小时提醒区域管理员/)).toBeVisible();
+  });
+
+  it('explains the first deadline reminder on my ticket detail', async () => {
+    vi.spyOn(reports, 'detail').mockResolvedValue(ticket);
+    vi.spyOn(reports, 'comments').mockResolvedValue(emptyComments);
+    open('/reports/mine/mine');
+    expect(await screen.findByText('到期提醒')).toBeVisible();
+    expect(document.querySelector('.reminder-hint')).toHaveTextContent('之后每 1 小时提醒区域管理员');
   });
 
   it('only requests a ticket photo on preview and lets the user retry a failed load', async () => {

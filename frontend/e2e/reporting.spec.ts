@@ -10,7 +10,7 @@ test('a reporter reviews AI suggestions, submits and tracks a repair request', a
   const mine = {
     id: 'new', areaId: 'library', areaName: '图书馆', categoryName: '公共照明', title: draft.title,
     categoryId: draft.categoryId, status: 'UNCLAIMED', priority: 'NORMAL', assigneeId: null, version: 0,
-    createdAt: '2026-12-14T06:20:00Z', updatedAt: '2026-12-14T06:20:00Z',
+    createdAt: '2026-12-14T06:20:00Z', updatedAt: '2026-12-14T06:20:00Z', firstReminderAt: '2026-12-14T07:20:00Z',
   };
   const ticket = {
     ...mine, reporterId: 'user', locationText: draft.locationText, originalDescription, description: draft.description,

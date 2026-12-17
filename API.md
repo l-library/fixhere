@@ -135,7 +135,7 @@ A/C 的身份、配对范围授权、在办上限、行锁协议及接入路径�
 
 <a id="工单契约srs-03"></a>
 
-## 工单契约（SRS 0.8）
+## 工单契约（SRS 0.9）
 
 以下路径均相对于 `/api/v1`。职责与限制以 [SRS](docs/SRS.md) 为准，B 的报修与下表 C 流转接口均已实现。字段以 OpenAPI 为准。报修、评论和维修结果已按 [ac-contract](docs/ac-contract.md) §10 共用附件绑定与工单范围下载。
 
@@ -143,8 +143,8 @@ A/C 的身份、配对范围授权、在办上限、行锁协议及接入路径�
 
 - **创建请求**：`areaId`、`categoryId`、`title`、`originalDescription`、`description`、`locationText` 必填；`attachmentIds` 可省略，默认空列表，按附件契约接受 0–5 个本人上传且尚未绑定的文件 ID。`priority` 可选 LOW / NORMAL / HIGH，省略或 null 为 NORMAL，未知值拒绝；SUBMITTED 事件记录实际初始值。身份、状态、版本和时间仍由后端设置，不允许客户端赋值。
 - **TicketState**：`id`、`status`、`priority`、`assigneeId`、`pendingRepairResultId`、`version`、`updatedAt`；可空 ID 以 null 表达。
-- **TicketDetail**：包含 SRS 4.1 的工单字段、报修 `attachmentIds` 和可空 `pendingRepairResult`；另返回 `reporterName`、`assigneeName`、`areaName`、`categoryName`。当前结果包含 `id/ticketId/submittedById/submittedByName/description/createdAt/attachmentIds`；历史结果、事件和评论独立分页。
-- **TicketListItem**：`id/title/areaId/categoryId/status/priority/assigneeId/version/createdAt/updatedAt` 及 `areaName/categoryName`，用于已有完整业务访问权限的列表。
+- **TicketDetail**：包含 SRS 4.1 的工单字段、可空 `firstReminderAt`、报修 `attachmentIds` 和可空 `pendingRepairResult`；另返回 `reporterName`、`assigneeName`、`areaName`、`categoryName`。当前结果包含 `id/ticketId/submittedById/submittedByName/description/createdAt/attachmentIds`；历史结果、事件和评论独立分页。
+- **TicketListItem**：`id/title/areaId/categoryId/status/priority/assigneeId/version/createdAt/updatedAt/firstReminderAt` 及 `areaName/categoryName`，用于已有完整业务访问权限的列表；`firstReminderAt` 语义与详情相同。
 - **TicketSummary**：`id/areaId/categoryId/status/priority/createdAt/updatedAt` 及 `title/description/locationText`、`areaName/categoryName`、`following`。三个公开文本字段须经规则脱敏；不返回报修人/处理人 ID 或显示名、原始描述、沟通、附件 ID 和内部事件。有效账号均可读该公开投影；完整详情、评论、事件及附件继续验证原有业务权限，关注不扩大权限。
 - **RepairResult** 和 **TicketEvent** 的字段见 SRS 4.2，另返回各自身份显示名：`RepairResult.submittedByName`、`TicketEvent.actorName/previousAssigneeName/assigneeName`。评论返回 `id/ticketId/authorId/authorName/content/createdAt/attachmentIds/mine`。显示名取账号当前 `display_name`，缺失账号回退为“未知用户”；仅满足完整业务访问权限的用户可读取这些记录。
 
@@ -195,7 +195,8 @@ A/C 的身份、配对范围授权、在办上限、行锁协议及接入路径�
 - **阶段起点**：待领取为工单提交时间；处理中为最近一次 `CLAIMED/ASSIGNED/REASSIGNED/REJECTED` 事件时间，缺失时回退提交时间；待验收为当前待验收结果的提交时间。
 - **阈值与重复**：待领取 `firstReminderAt = stageStartedAt + 1 小时`、`repeatMinutes = 60`，对象为本区域管理员；处理中 `+ 4 小时`、`120` 分钟，对象为当前处理人与本区域管理员；待验收 `+ 24 小时`、`1440` 分钟，对象为报修人与本区域管理员。同一人因多重职责只显示一次。
 - **列表语义**：仅返回 `firstReminderAt <= now` 的记录，按 `firstReminderAt asc, id asc` 排序；`lastReminderAt` 为不晚于当前时间的最近一次计划提醒，`nextReminderAt = lastReminderAt + repeatMinutes`。首次到期前、换阶段或关闭后不再命中；撤权、账号停用或引用停用在下一次读取时按最新权限与引用状态过滤。
-- **站内入口**：页面 `/maintenance/reminders` 展示当前账号的到期提醒，顶部提醒标记以 `GET /reminders?page=0&size=1` 的总数显示；登录后页头首次加载并在上次请求结束约 60 秒后刷新。会话失效或拒绝访问（401/403）时清除旧计数并停止本轮查询，网络故障时清零并稍后重试。不发送邮件、短信或后台推送。
+- **工单投影**：`TicketListItem` 与 `TicketDetail` 的 `firstReminderAt` 与提醒列表共用阶段起点与阈值，不要求已到期或当前账号属于提醒对象，也不扩大访问权限。尚未到时间时返回未来时间；已关闭或区域/类别停用时返回 null。前端据此展示首次提醒时间与后续重复频率；阶段规则说明来自 SRS FR-11，不另设接口。
+- **站内入口**：页面 `/maintenance/reminders` 展示当前账号的到期提醒，列表上方展示三阶段规则与对象，条目展示提醒对象；顶部提醒标记以 `GET /reminders?page=0&size=1` 的总数显示；登录后页头首次加载并在上次请求结束约 60 秒后刷新。未到期工单不进入列表，空态说明仅列出达到提醒时间的工单。会话失效或拒绝访问（401/403）时清除旧计数并停止本轮查询，网络故障时清零并稍后重试。不发送邮件、短信或后台推送。
 
 ### 附件绑定与下载（已实现，待人工验收）
 

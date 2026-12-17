@@ -39,13 +39,15 @@ class TicketLists {
     }
 
     ReportPage<TicketListItem> business(Reporter viewer, MultiValueMap<String, String> query, String view) {
-        return page(viewer, query, view, COLUMNS + ", t.title, t.assignee_id, t.version", (rs, row) -> {
+        return page(viewer, query, view, COLUMNS + ", t.title, t.assignee_id, t.version, "
+                + ReminderRules.FIRST_REMINDER_AT + " as first_reminder_at", (rs, row) -> {
             UUID area = rs.getObject("area_id", UUID.class), category = rs.getObject("category_id", UUID.class);
+            Timestamp first = rs.getTimestamp("first_reminder_at");
             return new TicketListItem(rs.getObject("id", UUID.class), rs.getString("title"), area, category,
                     TicketStatus.valueOf(rs.getString("status")), TicketPriority.valueOf(rs.getString("priority")),
                     rs.getObject("assignee_id", UUID.class), rs.getLong("version"),
                     rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("updated_at").toInstant(),
-                    viewer.areaName(area), viewer.categoryName(category));
+                    first == null ? null : first.toInstant(), viewer.areaName(area), viewer.categoryName(category));
         });
     }
 

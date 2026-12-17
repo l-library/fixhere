@@ -39,14 +39,15 @@ final class ReportDtos {
 
     record TicketListItem(UUID id, String title, UUID areaId, UUID categoryId, TicketStatus status,
                           TicketPriority priority, UUID assigneeId, long version, Instant createdAt, Instant updatedAt,
-                          String areaName, String categoryName) {}
+                          Instant firstReminderAt, String areaName, String categoryName) {}
     record Result(UUID id, UUID ticketId, UUID submittedById, String submittedByName, String description,
                   Instant createdAt, List<UUID> attachmentIds) {}
     record TicketDetail(UUID id, UUID reporterId, String reporterName, UUID areaId, UUID categoryId, String title,
                         String originalDescription, String description, String locationText,
                         TicketStatus status, TicketPriority priority, UUID assigneeId, String assigneeName,
-                        UUID pendingRepairResultId, long version, Instant createdAt, Instant updatedAt, List<UUID> attachmentIds,
-                        Result pendingRepairResult, String areaName, String categoryName, boolean canComment) {}
+                        UUID pendingRepairResultId, long version, Instant createdAt, Instant updatedAt,
+                        Instant firstReminderAt, List<UUID> attachmentIds, Result pendingRepairResult,
+                        String areaName, String categoryName, boolean canComment) {}
     record Comment(UUID id, UUID ticketId, UUID authorId, String authorName, String content, Instant createdAt,
                    List<UUID> attachmentIds, boolean mine) {}
     // Public fault information; never include account identities, original input, conversation or attachments.

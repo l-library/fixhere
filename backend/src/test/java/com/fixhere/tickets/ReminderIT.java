@@ -1,5 +1,6 @@
 package com.fixhere.tickets;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -10,6 +11,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fixhere.identity.AccountPrincipal;
 import java.nio.file.Path;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -86,6 +90,43 @@ class ReminderIT {
         for (var actor : List.of(reporter, technician, outsider)) {
             reminders(actor).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
         }
+    }
+
+    @Test void ticketViewsExposeFirstReminderAtUsingCurrentStageAndHideWhenClosedOrDisabled() throws Exception {
+        UUID id = submit();
+        JsonNode detail = body(mvc.perform(get("/api/v1/tickets/" + id).with(user(reporter)))
+                .andExpect(status().isOk()));
+        Instant createdAt = Instant.parse(detail.get("createdAt").stringValue());
+        assertEquals(createdAt.plus(Duration.ofHours(1)),
+                Instant.parse(detail.get("firstReminderAt").stringValue()));
+        mvc.perform(get("/api/v1/tickets/mine").with(user(reporter))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].firstReminderAt").value(createdAt.plus(Duration.ofHours(1)).toString()));
+
+        mutate(post("/api/v1/tickets/" + id + "/claim"), technician, Map.of("expectedVersion", 0))
+                .andExpect(status().isOk());
+        Instant stageStarted = jdbc.queryForObject("""
+                select occurred_at from fixhere.ticket_event where ticket_id=? and type='CLAIMED'
+                """, Timestamp.class, id).toInstant();
+        detail = body(mvc.perform(get("/api/v1/tickets/" + id).with(user(reporter)))
+                .andExpect(status().isOk()));
+        assertEquals(stageStarted.plus(Duration.ofHours(4)),
+                Instant.parse(detail.get("firstReminderAt").stringValue()));
+
+        jdbc.update("update fixhere.area set enabled=false where id=?", area);
+        mvc.perform(get("/api/v1/tickets/" + id).with(user(reporter))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.firstReminderAt").isEmpty());
+        jdbc.update("update fixhere.area set enabled=true where id=?", area);
+
+        String result = repair(id, technician, 1);
+        mutate(post("/api/v1/tickets/" + id + "/acceptance"), reporter,
+                Map.of("repairResultId", result, "decision", "ACCEPT", "reason", "", "expectedVersion", 2))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/tickets/" + id).with(user(reporter))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CLOSED"))
+                .andExpect(jsonPath("$.firstReminderAt").isEmpty());
+        mvc.perform(get("/api/v1/tickets/mine").with(user(reporter))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].status").value("CLOSED"))
+                .andExpect(jsonPath("$.items[0].firstReminderAt").isEmpty());
     }
 
     @Test void inProgressReminderFollowsCurrentAssigneeAndResetsAfterReassignment() throws Exception {

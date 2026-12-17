@@ -14,7 +14,7 @@ const ticket: TicketDetail = {
   areaId: 'area-id', areaName: '教学楼', categoryId: 'category-id', categoryName: '照明',
   title: '灯光故障', originalDescription: '灯不亮', description: '走廊灯不亮', locationText: '三楼走廊',
   status: 'IN_PROGRESS', priority: 'NORMAL', assigneeId: 'tech-id', assigneeName: '李师傅', version: 1,
-  createdAt: '2026-12-16T00:00:00Z', updatedAt: '2026-12-16T00:00:00Z', attachmentIds: [],
+  createdAt: '2026-12-16T00:00:00Z', updatedAt: '2026-12-16T00:00:00Z', attachmentIds: [], firstReminderAt: '2026-12-16T04:00:00Z',
   pendingRepairResultId: null, pendingRepairResult: null, canComment: true,
 };
 const empty: Page<never> = { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
@@ -48,6 +48,8 @@ describe('maintenance detail', () => {
     expect(await screen.findByRole('heading', { name: '工单维修详情' })).toBeVisible();
     expect(await screen.findByText('王同学')).toBeVisible();
     expect(screen.getByText('李师傅')).toBeVisible();
+    expect(screen.getByText('到期提醒')).toBeVisible();
+    expect(document.querySelector('.reminder-hint')).toHaveTextContent('之后每 2 小时提醒当前处理人和区域管理员');
     expect(document.body.textContent).not.toContain('11111111-1111-1111-1111-111111111111');
     expect(document.body.textContent).not.toContain('reporter-id');
   });
