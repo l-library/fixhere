@@ -45,5 +45,13 @@ public class AccountController {
         return service.replaceDuties(id, request);
     }
 
+    /** System admin resets another account's password; all of that account's sessions are invalidated. */
+    @PostMapping("/{id}/reset-password")
+    public void resetPassword(@PathVariable UUID id, @RequestBody PasswordResetRequest request) {
+        service.resetPassword(id, request.newPassword());
+    }
+
     public record EnabledRequest(boolean enabled) {}
+
+    public record PasswordResetRequest(String newPassword) {}
 }

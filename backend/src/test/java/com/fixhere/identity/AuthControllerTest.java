@@ -17,6 +17,7 @@ class AuthControllerTest {
     @Autowired MockMvc mvc;
     @MockitoBean AccountRepository accounts;
     @MockitoBean IdentityService identity;
+    @MockitoBean AccountAdminService accountAdmin;
 
     @Test
     void csrfIsAvailableBeforeLogin() throws Exception {

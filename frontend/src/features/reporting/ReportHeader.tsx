@@ -62,6 +62,7 @@ export function ReportHeader({ extra }: { extra?: ReactNode }) {
               <div className="header-account">
                 <span className="account-avatar" aria-hidden="true">{auth.me.displayName.trim().slice(0, 1) || auth.me.username.slice(0, 1)}</span>
                 <span className="account-name" title={auth.me.displayName}>{auth.me.displayName}</span>
+                <Link className="account-action" to="/account/password">修改密码</Link>
                 <button type="button" className="account-action" title={auth.me.displayName} disabled={signOut === 'pending'} onClick={logout}>
                   {signOut === 'pending' ? '退出中…' : '退出登录'}
                 </button>

@@ -62,6 +62,18 @@ export const identityApi = {
     });
   },
   async logout(): Promise<void> { await request<void>('/auth/logout', { method: 'POST' }); },
+  async changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    await request<void>('/auth/change-password', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+  },
+  async resetPassword(id: string, newPassword: string): Promise<void> {
+    await request<void>(`/accounts/${id}/reset-password`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ newPassword }),
+    });
+  },
   me(): Promise<Me> { return request<Me>('/auth/me'); },
   listAccounts(): Promise<AccountSummary[]> { return request<AccountSummary[]>('/accounts'); },
   createAccount(data: {

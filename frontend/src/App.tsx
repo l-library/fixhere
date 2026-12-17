@@ -4,6 +4,7 @@ import zhCN from 'antd/locale/zh_CN';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './features/identity/AuthContext';
 import { LoginPage } from './features/identity/LoginPage';
+import { ChangePasswordPage } from './features/identity/ChangePasswordPage';
 import { ReportHeader } from './features/reporting/ReportHeader';
 import { AccountAdminPage } from './features/identity/AccountAdminPage';
 import { LocationAdminPage } from './features/locations/LocationAdminPage';
@@ -32,11 +33,20 @@ function AdminRoute({ children }: { children: React.ReactNode }) {
   return children;
 }
 
+function SignedInRoute({ children }: { children: React.ReactNode }) {
+  const { me, loading } = useAuth();
+  const location = useLocation();
+  if (loading) return <main className="page"><Typography.Text>正在检查登录状态…</Typography.Text></main>;
+  if (!me) return <Navigate to="/login" replace state={loginState(location.pathname + location.search)} />;
+  return children;
+}
+
 function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<FoundationPage />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/account/password" element={<SignedInRoute><ChangePasswordPage /></SignedInRoute>} />
       <Route path="/admin/accounts" element={<AdminRoute><AccountAdminPage /></AdminRoute>} />
       <Route path="/admin/locations" element={<AdminRoute><LocationAdminPage /></AdminRoute>} />
       <Route path="/reminders" element={<><ReportHeader /><main className="report-main"><Suspense fallback={<p role="status">正在加载提醒…</p>}><Reminders /></Suspense></main></>} />

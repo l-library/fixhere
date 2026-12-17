@@ -34,7 +34,7 @@ A 交付账号与校园配置底座，供 B（报修）与 C（维修流转）�
 | 1 | 报修/评论/维修结果可绑定本人合法图片，拒绝他人/过期/超限引用 | 已实现 | [TicketAttachments](../../backend/src/main/java/com/fixhere/tickets/TicketAttachments.java) 复用 `bindFiles`；V5 共享表由 C 主责（契约 §10.1），A 不建迁移 |
 | 2 | 有权限者按工单下载，关注者/无关/停用账号不可读，覆盖 AC-10/16 | 已实现 | `downloadAttachment` 先做工单 `readable` 权限再校验归属；`requireBoundFile` 不做裸 fileId 放行 |
 | 3 | 单次 5 张/100 MiB、单张 50 MiB 与类型校验前后端一致 | 已实现 | 后端魔数+像素校验、`bindFiles` 合计校验；前端报修与维修页均有同款提示；multipart 配 55/110 MB 留封装余量 |
-| 4 | 账号改密/重置、文件配额/清理规则先写 SRS 新版再实现 | **待团队确认** | SRS §9 仍列为待细化；账号 API 只有职责/启停，无改密/重置；不猜测阈值，未升版 |
+| 4 | 账号改密/重置、文件配额/清理规则先写 SRS 新版再实现 | **已实现** | 团队在 [Issue #16](https://github.com/l-library/fixhere/issues/16) 授权定值，SRS 升 1.0；实现见 [A-IMP-002](A-IMP-002-password-and-file-lifecycle.md)，验证见 [A-TST-002](A-TST-002-password-and-file-lifecycle.md) |
 | 5 | 新迁移通过 `./mvnw verify` 真实 PostgreSQL，旧库升级隔离验证 | 已通过 | CI 上 `verify` 全绿（含 Testcontainers）；V4 与隔离升级路径见 README；A 侧不新增迁移 |
 | 6 | 补 A-TST/DEL 记录并关联真实提交，更正 A-DES-001 过时说明 | 本记录完成 | `A-TST-001`、本记录；`A-DES-001` 验证状态已同步 |
 

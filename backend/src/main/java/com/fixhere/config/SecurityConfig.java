@@ -44,7 +44,8 @@ class SecurityConfig {
         return username -> accounts.findByUsername(username)
                 .filter(Account::isEnabled)
                 .map(account -> new AccountPrincipal(account.getId(), account.getUsername(),
-                        account.getPasswordHash(), account.getRoles().stream()
+                        account.getPasswordHash(), account.getCredentialsVersion(),
+                        account.getRoles().stream()
                                 .map(role -> (org.springframework.security.core.GrantedAuthority)
                                         new org.springframework.security.core.authority.SimpleGrantedAuthority(
                                                 "ROLE_" + role.name()))
@@ -93,8 +94,11 @@ class SecurityConfig {
                             var current = authentication.get();
                             if (!current.isAuthenticated()
                                     || !(current.getPrincipal() instanceof AccountPrincipal principal)
-                                    || !accounts.existsByIdAndEnabledTrue(principal.getAccountId())) {
-                                throw new InsufficientAuthenticationException("An enabled account is required.");
+                                    || !accounts.currentCredentialsVersion(principal.getAccountId())
+                                            .filter(version -> version == principal.getCredentialsVersion())
+                                            .isPresent()) {
+                                throw new InsufficientAuthenticationException(
+                                        "An enabled account with current credentials is required.");
                             }
                             return new AuthorizationDecision(true);
                         })

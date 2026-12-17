@@ -95,6 +95,48 @@ class FileStorageServiceTest {
     }
 
     @Test
+    void uploadEnforcesUnboundQuotaAfterCleanup() throws Exception {
+        UUID actor = UUID.randomUUID();
+        org.mockito.Mockito.lenient().when(identity.requireCurrentAccountId()).thenReturn(actor);
+        when(files.findExpiredUnboundIdsByUploader(any(), any())).thenReturn(List.of());
+        when(files.sumUnboundBytes(actor)).thenReturn(FileStorageService.MAX_UNBOUND_BYTES);
+        when(files.countUnbound(actor)).thenReturn((long) FileStorageService.MAX_UNBOUND_FILES);
+        var bytes = new ByteArrayOutputStream();
+        assertThat(ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "png", bytes)).isTrue();
+        var valid = new MockMultipartFile("files", "image.png", "image/png", bytes.toByteArray());
+        assertThatThrownBy(() -> service.upload(List.of(valid)))
+                .isInstanceOf(ApiProblemException.class).hasMessageContaining("Too many unbound files");
+        org.mockito.Mockito.verify(files, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
+    void cleanupRechecksBoundAfterLockAndSkipsRecentOrBoundFiles() {
+        UUID staleId = UUID.randomUUID();
+        UUID boundId = UUID.randomUUID();
+        UUID recentId = UUID.randomUUID();
+        java.time.Instant old = java.time.Instant.now().minus(java.time.Duration.ofDays(8));
+        StoredFile stale = new StoredFile(staleId, "stale.png", "a.png", "image/png", 10L,
+                UUID.randomUUID(), old);
+        StoredFile bound = new StoredFile(boundId, "bound.png", "a.png", "image/png", 10L,
+                UUID.randomUUID(), old);
+        bound.markBound();
+        StoredFile recent = new StoredFile(recentId, "recent.png", "a.png", "image/png", 10L,
+                UUID.randomUUID(), java.time.Instant.now());
+        when(identity.currentHasRole(com.fixhere.identity.Role.SYSTEM_ADMIN)).thenReturn(true);
+        when(files.findExpiredUnboundIds(any())).thenReturn(List.of(staleId, boundId, recentId));
+        when(files.lockOne(staleId)).thenReturn(java.util.Optional.of(stale));
+        when(files.lockOne(boundId)).thenReturn(java.util.Optional.of(bound));
+        when(files.lockOne(recentId)).thenReturn(java.util.Optional.of(recent));
+
+        int removed = service.cleanupExpired();
+
+        assertThat(removed).isEqualTo(1);
+        org.mockito.Mockito.verify(files).delete(stale);
+        org.mockito.Mockito.verify(files, org.mockito.Mockito.never()).delete(bound);
+        org.mockito.Mockito.verify(files, org.mockito.Mockito.never()).delete(recent);
+    }
+
+    @Test
     void requireBindableLocksRowAndRejectsForeignOrAlreadyBoundFiles() {
         UUID uploader = UUID.randomUUID();
         UUID fileId = UUID.randomUUID();

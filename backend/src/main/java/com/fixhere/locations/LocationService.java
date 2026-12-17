@@ -111,10 +111,14 @@ public class LocationService {
         UUID adminId = identity.requireCurrentAccountId();
         identity.lockAccountsForUpdate(List.of(adminId));
         requireAdmin();
-        StoredFile file = files.findById(fileId).orElseThrow(() -> invalid("Uploaded map file does not exist."));
+        StoredFile file = files.lockOne(fileId).orElseThrow(() -> invalid("Uploaded map file does not exist."));
         if (file.getUploaderId() == null || !file.getUploaderId().equals(adminId)) {
             throw new ApiProblemException(HttpStatus.FORBIDDEN, "ACCESS_DENIED",
                     "Only the uploader may bind this file as the campus map.");
+        }
+        if (file.isBound()) throw invalid("Uploaded map file is already in use.");
+        if (file.getSizeBytes() > 10L * 1024 * 1024) {
+            throw invalid("The campus map image must not exceed 10 MiB.");
         }
         CampusMap current = maps.findForUpdate().orElseGet(() -> new CampusMap(true, 0, fileId,
                 Instant.now(), adminId));

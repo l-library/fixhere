@@ -118,6 +118,47 @@ class IdentityReportingIT {
     }
 
     @Test
+    void passwordChangeInvalidatesEverySessionAndOldPasswordStopsWorking() throws Exception {
+        var session = login(reporterName);
+        mvc.perform(get("/api/v1/auth/me").session(session)).andExpect(status().isOk());
+
+        mutate(post("/api/v1/auth/change-password"), session,
+                Map.of("currentPassword", PASSWORD, "newPassword", "a-brand-new-password"))
+                .andExpect(status().isNoContent());
+
+        // The very session that changed the password is now rejected (credential version bumped).
+        mvc.perform(get("/api/v1/auth/me").session(session)).andExpect(status().isUnauthorized());
+        var relogin = new MockHttpSession();
+        mutate(post("/api/v1/auth/login"), relogin,
+                Map.of("username", reporterName, "password", PASSWORD))
+                .andExpect(status().isUnauthorized());
+        var after = new MockHttpSession();
+        mutate(post("/api/v1/auth/login"), after,
+                Map.of("username", reporterName, "password", "a-brand-new-password"))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/auth/me").session(after)).andExpect(status().isOk());
+    }
+
+    @Test
+    void adminResetInvalidatesTheTargetsSessionsButNotTheAdmins() throws Exception {
+        String name = "reset_" + UUID.randomUUID();
+        UUID target = account(name, Role.TECHNICIAN);
+        var targetSession = login(name);
+        mvc.perform(get("/api/v1/auth/me").session(targetSession)).andExpect(status().isOk());
+
+        mutate(post("/api/v1/accounts/" + target + "/reset-password"), admin,
+                Map.of("newPassword", "reset-by-admin"))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/api/v1/auth/me").session(targetSession)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/auth/me").session(admin)).andExpect(status().isOk());
+        var after = new MockHttpSession();
+        mutate(post("/api/v1/auth/login"), after, Map.of("username", name, "password", "reset-by-admin"))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/auth/me").session(after)).andExpect(status().isOk());
+    }
+
+    @Test
     void ordinaryAccountsNeedNoExtraDutyToLoginReportCommentAndFollow() throws Exception {
         String name = "created_" + UUID.randomUUID();
         var created = body(mutate(post("/api/v1/accounts"), admin, Map.of("username", name,

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Card, Form, Input, InputNumber, Select, Space, Table, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Form, Input, InputNumber, Modal, Select, Space, Table, Tag, Typography } from 'antd';
 import { identityApi, type AccountSummary, type Role } from './api';
 import { listAreas, listCategories } from '../locations/api';
 import { ReportHeader } from '../reporting/ReportHeader';
@@ -22,6 +22,8 @@ export function AccountAdminPage() {
   const [areas, setAreas] = useState<LocationOption[]>([]);
   const [categories, setCategories] = useState<LocationOption[]>([]);
   const [editing, setEditing] = useState<AccountSummary>();
+  const [resetting, setResetting] = useState<AccountSummary>();
+  const [resetForm] = Form.useForm<{ newPassword: string }>();
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -101,6 +103,23 @@ export function AccountAdminPage() {
       await load();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : '操作失败');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resetAccount({ newPassword }: { newPassword: string }) {
+    if (!resetting) return;
+    setBusy(true);
+    setError(undefined);
+    setNotice(undefined);
+    try {
+      await identityApi.resetPassword(resetting.id, newPassword);
+      setNotice(`账号 ${resetting.username} 的密码已重置，该账号所有登录已失效`);
+      setResetting(undefined);
+      resetForm.resetFields();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : '重置失败');
     } finally {
       setBusy(false);
     }
@@ -195,6 +214,10 @@ export function AccountAdminPage() {
                   <Space>
                     <Button size="small" disabled={busy} onClick={() => edit(account)}
                       aria-label={`编辑 ${account.username} 的职责与范围`}>编辑职责与范围</Button>
+                    <Button size="small" disabled={busy} onClick={() => {
+                      setResetting(account);
+                      resetForm.resetFields();
+                    }}>重置密码</Button>
                     <Button size="small" disabled={busy} danger={account.enabled} onClick={() => void toggle(account)}>
                       {account.enabled ? '停用' : '启用'}
                     </Button>
@@ -203,6 +226,18 @@ export function AccountAdminPage() {
               },
             ]} />
         </Card>
+        <Modal open={Boolean(resetting)} title={resetting ? `重置密码：${resetting.username}` : '重置密码'}
+          onCancel={() => { setResetting(undefined); resetForm.resetFields(); }} footer={null} destroyOnHidden>
+          <Form form={resetForm} layout="vertical" onFinish={resetAccount} aria-label="重置账号密码">
+            <Typography.Paragraph type="secondary">重置后该账号所有设备的登录都会失效，需使用新密码重新登录。</Typography.Paragraph>
+            <Form.Item name="newPassword" label="新密码" rules={[
+              { required: true, message: '请输入新密码' }, { min: 8, max: 64, message: '密码须为 8–64 位' },
+            ]}>
+              <Input.Password autoComplete="new-password" />
+            </Form.Item>
+            <Button type="primary" htmlType="submit" loading={busy}>确认重置</Button>
+          </Form>
+        </Modal>
         <Card title="维修策略" className="wide-card">
           <Form form={policyForm} layout="vertical" onFinish={savePolicy} disabled={busy} aria-label="维修策略">
             <Form.Item name="activeTicketLimit" label="同时处理工单上限" rules={[
