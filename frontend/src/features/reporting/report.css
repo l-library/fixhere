@@ -98,6 +98,7 @@
 }
 .report-assistant .assist-trigger:not(:disabled):hover { background: #604fe1; color: #fff; border-color: #604fe1; }
 .report-assistant small { color: #65668a; font-size: 12px; display: block; margin-top: 12px; }
+.assistant-body > .ant-btn + .ant-btn { margin-top: 10px; }
 .assistant-feedback { color: #583eb7; }
 .assistant-draft, .report-match { margin-top: 12px; padding: 15px; background: white; border-radius: 12px; }
 .assistant-draft h3, .report-match p { margin-top: 0; }

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowLeftOutlined, ArrowRightOutlined, ClockCircleOutlined, EnvironmentOutlined,
   FileTextOutlined, RightOutlined, StarOutlined } from '@ant-design/icons';
-import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { reports } from './api';
 import { CategoryIcon, FollowButton, Load, PriorityLabel, ReminderHint, Status, SubmittedAt } from './shared';
 import { TicketFilters } from './TicketFilters';
@@ -76,7 +76,9 @@ export function ReportList({ view }: { view: keyof typeof views }) {
         <TicketFilters key={view} />
         <Load<Page<TicketListItem | TicketSummary>> key={`${view}-${params}-${revision}`} load={signal =>
           mine ? reports.mine(query(page), signal) : reports.summaries(query(page), following, signal)}>
-          {data => (
+          {data => page > 0 && page >= data.totalPages && !data.items.length ? (
+            <Navigate replace to={`?${query(Math.max(0, data.totalPages - 1))}`} />
+          ) : (
             <>
               {!data.items.length ? <EmptyRecords view={view} filtered={filtered} /> : (
                 <ul className="records-list">
@@ -95,7 +97,7 @@ export function ReportList({ view }: { view: keyof typeof views }) {
                           <p className="public-fault-description">{item.description}</p>
                           <FollowButton ticket={item} onUnfollow={() => {
                             if (!following) return;
-                            if (data.items.length === 1 && page > 0) setParams(query(page - 1));
+                            if (data.items.length === 1 && page > 0) setParams(query(page - 1), { replace: true });
                             else refresh(n => n + 1);
                           }} />
                         </div>
