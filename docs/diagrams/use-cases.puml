@@ -3,7 +3,7 @@
 left to right direction
 skinparam defaultFontName SansSerif
 skinparam shadowing false
-title FixHere — 目标用例（SRS 0.7，非实现清单）
+title FixHere — 目标用例（SRS 0.8，非实现清单）
 actor "所有有效账号" as Account
 actor "维修职责" as Tech
 actor "区域管理职责" as AreaAdmin

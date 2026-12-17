@@ -113,7 +113,7 @@ export default function ReportForm({ options }: { options: Options }) {
     if (!draft) return;
     edit({
       areaId: assistantInput.areaId,
-      description: assistantInput.originalDescription,
+      description: draft.description?.trim() || assistantInput.originalDescription,
       title: draft.title?.trim() || form.title,
       categoryId: category?.id ?? form.categoryId,
       locationText: draft.locationText?.trim() || form.locationText,
@@ -248,11 +248,12 @@ export default function ReportForm({ options }: { options: Options }) {
             </div>
             {result ? (
               <>
-                {draft && (draft.title?.trim() || category || draft.locationText?.trim()) && (
+                {draft && (draft.title?.trim() || draft.description?.trim() || category || draft.locationText?.trim()) && (
                   <section className="assistant-draft">
                     <h3>建议草稿</h3>
                     <dl>
                       {draft.title?.trim() && <><dt>标题</dt><dd>{draft.title}</dd></>}
+                      {draft.description?.trim() && <><dt>描述</dt><dd>{draft.description}</dd></>}
                       {category && <><dt>类别</dt><dd>{category.name}</dd></>}
                       {draft.locationText?.trim() && <><dt>位置</dt><dd>{draft.locationText}</dd></>}
                     </dl>

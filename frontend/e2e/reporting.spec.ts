@@ -6,14 +6,14 @@ test('a reporter reviews AI suggestions, submits and tracks a repair request', a
   const areas = [{ id: 'library', name: '图书馆' }, { id: 'hall', name: '第一教学楼' }, { id: 'canteen', name: '食堂' }];
   const categories = ['公共照明', '给排水', '门窗', '桌椅', '公共空调'].map((name, i) => ({ id: String(i), name }));
   const originalDescription = '昨天下午开始，二楼东区靠窗的第二盏灯一直闪烁，影响自习。';
-  const draft = { title: '二楼东区阅览室灯管闪烁', categoryId: '0', locationText: '二楼东区阅览室' };
+  const draft = { title: '二楼东区阅览室灯管闪烁', categoryId: '0', locationText: '二楼东区阅览室', description: '二楼东区阅览室靠窗的第二盏灯持续闪烁，影响自习。' };
   const mine = {
     id: 'new', areaId: 'library', areaName: '图书馆', categoryName: '公共照明', title: draft.title,
     categoryId: draft.categoryId, status: 'UNCLAIMED', priority: 'NORMAL', assigneeId: null, version: 0,
     createdAt: '2026-12-14T06:20:00Z', updatedAt: '2026-12-14T06:20:00Z',
   };
   const ticket = {
-    ...mine, reporterId: 'user', locationText: draft.locationText, originalDescription, description: originalDescription,
+    ...mine, reporterId: 'user', locationText: draft.locationText, originalDescription, description: draft.description,
     attachmentIds: [], pendingRepairResult: null, pendingRepairResultId: null, canComment: true,
   };
   const similar = {
@@ -51,7 +51,7 @@ test('a reporter reviews AI suggestions, submits and tracks a repair request', a
         matches: [{ ticket: similar, reason: '地点和故障现象相近，请核对是否为同一处故障。' }],
       } });
       case 'POST/tickets':
-        expect(request.postDataJSON()).toEqual({ areaId: 'library', originalDescription, description: originalDescription, priority: 'NORMAL', ...draft });
+        expect(request.postDataJSON()).toEqual({ areaId: 'library', originalDescription, priority: 'NORMAL', ...draft });
         return route.fulfill({ status: 201, json: ticket });
       case 'GET/tickets/new': return route.fulfill({ json: ticket });
       case 'GET/tickets/new/comments': return route.fulfill({ json: { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 } });
@@ -77,13 +77,14 @@ test('a reporter reviews AI suggestions, submits and tracks a repair request', a
   await expect(page.getByRole('heading', { name: '可能是同一处故障' })).toBeVisible();
   await expect(page.getByText('照明闪烁', { exact: true })).toBeVisible();
   await expect(page.getByText('处理中', { exact: true })).toBeVisible();
+  await expect(page.getByText(draft.description)).toBeVisible();
   await expect(page.getByLabel('工单标题')).toHaveValue('');
   await expect(page.getByLabel('故障描述', { exact: true })).toHaveValue('');
   await expect(page.getByRole('combobox', { name: /^所在区域/ })).toHaveValue('');
   await capture('ai');
   await page.getByRole('button', { name: '采用草稿' }).click();
   await expect(page.getByLabel('工单标题')).toHaveValue(draft.title);
-  await expect(page.getByLabel('故障描述')).toHaveValue(originalDescription);
+  await expect(page.getByLabel('故障描述')).toHaveValue(draft.description);
   await expect(page.getByRole('combobox', { name: /^所在区域/ })).toHaveValue('library');
   await expect(page.getByLabel('具体位置')).toHaveValue(draft.locationText);
   await expect(page.getByRole('radio', { name: '公共照明' })).toBeChecked();

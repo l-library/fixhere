@@ -26,7 +26,7 @@ const ticket: TicketDetail = {
 };
 const emptyComments: Page<Comment> = { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
 const suggestion: Suggestion = {
-  available: true, draft: { title: '阅览室照明异常', categoryId: 'light', locationText: '阅览室东侧' },
+  available: true, draft: { title: '阅览室照明异常', categoryId: 'light', locationText: '阅览室东侧', description: '阅览室东侧照明持续异常，请尽快检查。' },
   locationHint: '请确认楼层', matches: [{ ticket: summary, reason: '同一区域的照明故障' }],
 };
 const page = <T,>(item: T): Page<T> => ({ items: [item], page: 0, size: 20, totalPages: 1, totalElements: 1 });
@@ -106,11 +106,12 @@ describe('校园设施报修', () => {
     await user.type(screen.getByLabelText('告诉 AI 你遇到的问题'), '二楼灯管持续闪烁');
     await user.click(screen.getByRole('button', { name: '整理并查找相似报修' }));
     expect(assist).toHaveBeenCalledWith({ areaId: 'lib', originalDescription: '二楼灯管持续闪烁', locationText: '' }, expect.anything());
+    expect(await screen.findByText(suggestion.draft!.description)).toBeVisible();
     await screen.findByText('采用草稿');
     expect(screen.getByLabelText('故障描述')).toHaveValue('');
     expect(screen.getByLabelText('所在区域')).toHaveValue('');
     await user.click(screen.getByText('采用草稿'));
-    expect(screen.getByLabelText('故障描述')).toHaveValue('二楼灯管持续闪烁');
+    expect(screen.getByLabelText('故障描述')).toHaveValue(suggestion.draft!.description);
     expect(screen.getByLabelText('所在区域')).toHaveValue('lib');
   });
 
@@ -148,7 +149,7 @@ describe('校园设施报修', () => {
     expect(follow).toHaveBeenCalledWith('existing', true);
     expect(await screen.findByText(/已关注/)).toBeVisible();
     await user.click(screen.getByText('采用草稿'));
-    expect(screen.getByLabelText('故障描述')).toHaveValue(ticket.originalDescription);
+    expect(screen.getByLabelText('故障描述')).toHaveValue(suggestion.draft!.description);
     expect(screen.getByLabelText('具体位置')).toHaveValue('阅览室东侧');
     expect(screen.getByLabelText(/工单标题/)).toHaveValue('阅览室照明异常');
     expect(screen.getByRole('radio', { name: '照明' })).toBeChecked();
@@ -157,7 +158,7 @@ describe('校园设施报修', () => {
 
   it('retries a failed request and keeps manual fields when draft values are missing or obsolete', async () => {
     vi.spyOn(reports, 'assist').mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce({
-      ...suggestion, draft: { title: '需要维修', locationText: '', categoryId: 'removed' },
+      ...suggestion, draft: { title: '需要维修', locationText: '', categoryId: 'removed', description: '' },
     });
     const user = await fill();
     await startAssist(user);
@@ -166,6 +167,7 @@ describe('校园设施报修', () => {
     expect(screen.getByLabelText(/工单标题/)).toHaveValue('需要维修');
     expect(screen.getByLabelText('具体位置')).toHaveValue('东侧');
     expect(screen.getByRole('radio', { name: '门窗' })).toBeChecked();
+    expect(screen.getByLabelText('故障描述')).toHaveValue(ticket.originalDescription);
     expect(screen.getByLabelText('具体位置')).toHaveFocus();
   });
 
@@ -270,7 +272,7 @@ describe('校园设施报修', () => {
     await startAssist(user);
     await user.click(await screen.findByText('采用草稿'));
     const description = screen.getByLabelText('故障描述');
-    expect(description).toHaveValue(ticket.originalDescription);
+    expect(description).toHaveValue(suggestion.draft!.description);
     fireEvent.change(description, { target: { value: '靠窗的第二盏灯持续闪烁' } });
     await user.click(screen.getByRole('button', { name: '提交报修' }));
     expect(create).toHaveBeenCalledExactlyOnceWith({
