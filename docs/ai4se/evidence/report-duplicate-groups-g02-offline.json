@@ -1,0 +1,59 @@
+{
+  "mode": "mock",
+  "replay_of_sha256": "a475bb67ec4f9c815ab9987d82bde564cc4bd581019815304cbc9b6c76af64c4",
+  "samples_sha256": "049b2af980e905a2e01d0b0e85a71de9b4ec82f7cfd9b214b4313fcd374c8533",
+  "labels_csv_sha256": "23adbaad245da5215b2ef911ba5106d60fb6f82c689ea7e581b596c124be4b27",
+  "source_sha256": "cda2b7ed63d2215ec829483eee9bc155459bf55f5f2be86170256febdf7282cf",
+  "replay_sha256": "7910deb85a17d932ebf477b05d4347433287d3c3db3912b1bf0fef41928aee01",
+  "groups": {
+    "G01": {
+      "status": "OK",
+      "retrieved": [
+        "G01C",
+        "G01A",
+        "G01B"
+      ],
+      "matches": [
+        "G01A"
+      ]
+    },
+    "G02": {
+      "status": "OK",
+      "retrieved": [
+        "G02C",
+        "G02A",
+        "G02B"
+      ],
+      "matches": []
+    },
+    "G06": {
+      "status": "OK",
+      "retrieved": [
+        "G06B",
+        "G06C",
+        "G06A"
+      ],
+      "matches": [
+        "G06B",
+        "G06A"
+      ]
+    },
+    "G08": {
+      "status": "OK",
+      "retrieved": [
+        "G08A",
+        "G08B",
+        "G08C"
+      ],
+      "matches": [
+        "G08B"
+      ]
+    }
+  },
+  "selected_groups": [
+    "G01",
+    "G02",
+    "G06",
+    "G08"
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "mode": "live",
+  "model": "DeepSeek-V4.1-Flash",
+  "date": "2026-12-16T23:06:31+08:00",
+  "commit": "f5f9bc7747c9fc7098ec3e80c7be38deb39f19cb",
+  "source_sha256": "49a8fa46bbe2ac2516f5b9695464d3a90120d2e164c3e6cfeb9fd478a0ed6c9d",
+  "samples_sha256": "049b2af980e905a2e01d0b0e85a71de9b4ec82f7cfd9b214b4313fcd374c8533",
+  "labels_csv_sha256": "23adbaad245da5215b2ef911ba5106d60fb6f82c689ea7e581b596c124be4b27",
+  "timeout_seconds": 60,
+  "retries": 0,
+  "selected_groups": [
+    "G01",
+    "G02",
+    "G06",
+    "G08"
+  ],
+  "max_calls": 4,
+  "baseline_sha256": "0babe25344795d72816fbd4d2420beccc2332f021e7d3ff126591b219260b366",
+  "runner_sha256": "52f143bb7dd0c98b516a12529f261f86c259359919540719289e3d971863a8a7",
+  "groups": {
+    "G01": {
+      "elapsed_ms": 1126,
+      "status": "OK",
+      "retrieved": [
+        "G01C",
+        "G01A",
+        "G01B"
+      ],
+      "matches": [
+        "G01A"
+      ]
+    },
+    "G02": {
+      "elapsed_ms": 733,
+      "status": "OK",
+      "retrieved": [
+        "G02C",
+        "G02A",
+        "G02B"
+      ],
+      "matches": []
+    },
+    "G06": {
+      "elapsed_ms": 1211,
+      "status": "OK",
+      "retrieved": [
+        "G06B",
+        "G06C",
+        "G06A"
+      ],
+      "matches": [
+        "G06B",
+        "G06A"
+      ]
+    },
+    "G08": {
+      "elapsed_ms": 989,
+      "status": "OK",
+      "retrieved": [
+        "G08A",
+        "G08B",
+        "G08C"
+      ],
+      "matches": [
+        "G08C"
+      ]
+    }
+  }
+}

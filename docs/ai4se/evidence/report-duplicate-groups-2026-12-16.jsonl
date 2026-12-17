@@ -1,0 +1,13 @@
+{"mode": "live", "model": "DeepSeek-V4.1-Flash", "date": "2026-12-16T21:04:45+08:00", "commit": "f5f9bc7747c9fc7098ec3e80c7be38deb39f19cb", "source_sha256": "637f79be10d354991ec42e7c9b0d8c0562dbe35654a7caf6f36efc35d5a0c840", "samples_sha256": "049b2af980e905a2e01d0b0e85a71de9b4ec82f7cfd9b214b4313fcd374c8533", "labels_csv_sha256": "23adbaad245da5215b2ef911ba5106d60fb6f82c689ea7e581b596c124be4b27", "timeout_seconds": 60, "retries": 0}
+{"status":"TIMEOUT","retrieved":["G01C","G01A","G01B"],"matches":[],"id":"G01","elapsed_ms":60035}
+{"status":"TIMEOUT","retrieved":["G02C","G02A","G02B"],"matches":[],"id":"G02","elapsed_ms":60003}
+{"status":"OK","retrieved":["G03A","G03B"],"matches":[],"id":"G03","elapsed_ms":6798}
+{"status":"OK","retrieved":["G04A","G04B"],"matches":["G04A"],"id":"G04","elapsed_ms":5739}
+{"status":"OK","retrieved":["G05A","G05B","G05C"],"matches":[],"id":"G05","elapsed_ms":1918}
+{"status":"OK","retrieved":["G06B","G06C","G06A"],"matches":[],"id":"G06","elapsed_ms":5878}
+{"status":"OK","retrieved":["G07B","G07C"],"matches":["G07B"],"id":"G07","elapsed_ms":49857}
+{"status":"TIMEOUT","retrieved":["G08A","G08B","G08C"],"matches":[],"id":"G08","elapsed_ms":60003}
+{"status":"OK","retrieved":["G09A","G09B","G09C"],"matches":["G09A"],"id":"G09","elapsed_ms":6997}
+{"status":"OK","retrieved":["G10A","G10B","G10C"],"matches":[],"id":"G10","elapsed_ms":6119}
+{"status":"OK","retrieved":["G11A","G11B"],"matches":["G11A"],"id":"G11","elapsed_ms":3539}
+{"status":"OK","retrieved":["G12B","G12A"],"matches":["G12A"],"id":"G12","elapsed_ms":21543}

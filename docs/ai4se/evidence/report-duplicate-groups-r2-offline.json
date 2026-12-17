@@ -1,0 +1,128 @@
+{
+  "mode": "mock",
+  "replay_of_sha256": "0babe25344795d72816fbd4d2420beccc2332f021e7d3ff126591b219260b366",
+  "samples_sha256": "049b2af980e905a2e01d0b0e85a71de9b4ec82f7cfd9b214b4313fcd374c8533",
+  "labels_csv_sha256": "23adbaad245da5215b2ef911ba5106d60fb6f82c689ea7e581b596c124be4b27",
+  "source_sha256": "49a8fa46bbe2ac2516f5b9695464d3a90120d2e164c3e6cfeb9fd478a0ed6c9d",
+  "replay_sha256": "9af51b5bb40cc55c220252e6160a0dbe01b0f991432f64de2819f6e460d6e515",
+  "groups": {
+    "G01": {
+      "status": "OK",
+      "retrieved": [
+        "G01C",
+        "G01A",
+        "G01B"
+      ],
+      "matches": [
+        "G01A"
+      ]
+    },
+    "G02": {
+      "status": "TIMEOUT",
+      "retrieved": [
+        "G02C",
+        "G02A",
+        "G02B"
+      ],
+      "matches": []
+    },
+    "G03": {
+      "status": "OK",
+      "retrieved": [
+        "G03A",
+        "G03B"
+      ],
+      "matches": [
+        "G03B"
+      ]
+    },
+    "G04": {
+      "status": "OK",
+      "retrieved": [
+        "G04A",
+        "G04B"
+      ],
+      "matches": []
+    },
+    "G05": {
+      "status": "OK",
+      "retrieved": [
+        "G05A",
+        "G05B",
+        "G05C"
+      ],
+      "matches": [
+        "G05B"
+      ]
+    },
+    "G06": {
+      "status": "TIMEOUT",
+      "retrieved": [
+        "G06B",
+        "G06C",
+        "G06A"
+      ],
+      "matches": []
+    },
+    "G07": {
+      "status": "OK",
+      "retrieved": [
+        "G07B",
+        "G07C"
+      ],
+      "matches": [
+        "G07C"
+      ]
+    },
+    "G08": {
+      "status": "TIMEOUT",
+      "retrieved": [
+        "G08A",
+        "G08B",
+        "G08C"
+      ],
+      "matches": []
+    },
+    "G09": {
+      "status": "OK",
+      "retrieved": [
+        "G09A",
+        "G09B",
+        "G09C"
+      ],
+      "matches": [
+        "G09B"
+      ]
+    },
+    "G10": {
+      "status": "OK",
+      "retrieved": [
+        "G10A",
+        "G10B",
+        "G10C"
+      ],
+      "matches": [
+        "G10C"
+      ]
+    },
+    "G11": {
+      "status": "OK",
+      "retrieved": [
+        "G11A",
+        "G11B"
+      ],
+      "matches": []
+    },
+    "G12": {
+      "status": "OK",
+      "retrieved": [
+        "G12B",
+        "G12A"
+      ],
+      "matches": [
+        "G12B",
+        "G12A"
+      ]
+    }
+  }
+}
