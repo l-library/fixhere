@@ -1,8 +1,9 @@
 .maintenance-main { max-width: 1120px; }
 .work-nav, .work-list nav, .work-history nav, .work-actions nav { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin: 16px 0; }
-.work-nav a { padding: 8px 14px; border-radius: 8px; }
-.work-nav a.active { background: #e6edff; color: #2444b8; font-weight: 600; }
-.work-emergency { color: #754d13; font-size: 14px; }
+.work-nav { padding: 6px; gap: 6px; width: fit-content; max-width: 100%; background: #e9eef8; border: 1px solid #dbe3f1; border-radius: 12px; }
+.work-nav a { display: inline-flex; gap: 8px; align-items: center; padding: 10px 16px; border-radius: 8px; text-decoration: none; color: #53627b; }
+.work-nav a:hover { background: #f8faff; }
+.work-nav a.active { background: #fff; box-shadow: 0 2px 6px #17243f15; color: #2444b8; font-weight: 600; }
 .work-detail { display: grid; gap: 20px; margin-top: 20px; }
 .work-actions, .work-overview, .work-history, .work-list { padding: 24px; min-width: 0; overflow-wrap: anywhere; }
 .work-actions fieldset { padding: 0; border: 0; min-width: 0; }
@@ -15,7 +16,8 @@
 .work-actions p { margin: 4px 0; }
 .work-list ul, .work-history ol { list-style: none; padding: 0; }
 .work-list li { display: flex; flex-wrap: wrap; gap: 12px; padding: 16px 0; border-bottom: 1px solid #e8ebf2; align-items: center; }
-.work-list li > a { flex-basis: 100%; font-size: 18px; font-weight: 600; }
+.work-list li > a { flex-basis: 100%; font-size: 18px; font-weight: 600; color: var(--ink); text-decoration: none; }
+.work-list li > a:hover { color: var(--brand); text-decoration: underline; }
 .work-history li { padding: 16px 0; border-bottom: 1px solid #e8ebf2; }
 .work-history p, .work-overview dd { white-space: pre-wrap; }
 .work-overview dl { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 14px; margin-top: 20px; }
@@ -28,8 +30,9 @@
 .reminder-list li + li { margin-top: 12px; }
 .reminder-list p { margin: 0; color: #53627b; font-size: 14px; }
 .reminder-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.reminder-heading > a { font-size: 17px; font-weight: 650; }
-.reminder-action { justify-self: start; margin-top: 4px; font-size: 14px; font-weight: 600; }
+.reminder-heading > a { font-size: 17px; font-weight: 650; color: var(--ink); text-decoration: none; }
+.reminder-heading > a:hover { color: var(--brand); }
+.reminder-action { justify-self: start; margin-top: 8px; padding: 6px 12px; border: 1px solid #cbd7fb; border-radius: 8px; background: #f2f5ff; text-decoration: none; font-size: 14px; font-weight: 600; }
 .reminder-empty { padding: 28px 24px; }
 .reminder-empty h2 { margin: 0 0 8px; font-size: 18px; }
 .reminder-empty p { margin: 0; color: var(--muted); font-size: 14px; }

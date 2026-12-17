@@ -36,7 +36,7 @@ test('system admins can navigate, maintain backgrounds, replace duties and confi
   await expect(page.getByRole('row').filter({ hasText: areaName })).toContainText('新背景：东侧入口无障碍通道');
 
   await page.getByRole('link', { name: '账号与职责' }).click();
-  const limit = page.getByRole('spinbutton', { name: '维修人员在办数量上限' });
+  const limit = page.getByRole('spinbutton', { name: '同时处理工单上限' });
   await expect(limit).toHaveValue(/^[1-9]\d*$/);
   const oldLimit = Number(await limit.inputValue());
   await page.getByLabel('用户名', { exact: true }).fill(username);
@@ -47,7 +47,8 @@ test('system admins can navigate, maintain backgrounds, replace duties and confi
     await page.locator('.ant-select-dropdown:visible').getByText(label, { exact: true }).click();
     await page.keyboard.press('Escape');
   }
-  await select('职责', '维修职责');
+  await select('职责', '维修人员');
+  await select('职责', '区域管理员');
   await select('维修范围（区域 × 类别）', `${areaName} · ${categoryName}`);
   await select('管理区域', areaName);
   await page.getByRole('button', { name: /创建账号/ }).click();
@@ -57,7 +58,7 @@ test('system admins can navigate, maintain backgrounds, replace duties and confi
   await expect(editForm.getByText(`${areaName} · ${categoryName}`, { exact: true })).toBeVisible();
   await expect(editForm.getByText(areaName, { exact: true })).toBeVisible();
   // Clearing the multi-select values must reach the backend as empty arrays.
-  for (const name of ['职责', '维修范围（区域 × 类别）', '管理区域']) {
+  for (const name of ['维修范围（区域 × 类别）', '管理区域', '职责', '职责']) {
     const input = editForm.getByRole('combobox', { name, exact: true });
     await input.focus();
     await input.press('Backspace');
@@ -72,7 +73,7 @@ test('system admins can navigate, maintain backgrounds, replace duties and confi
   try {
     await limit.fill(String(oldLimit + 1));
     await page.getByRole('button', { name: /保存上限/ }).click();
-    await expect(page.getByText('在办数量上限已保存', { exact: true })).toBeVisible();
+    await expect(page.getByText('同时处理工单上限已保存', { exact: true })).toBeVisible();
     await page.reload();
     await expect(limit).toHaveValue(String(oldLimit + 1));
     expect(await (await page.request.get('/api/v1/system/repair-policy')).json())
@@ -80,7 +81,7 @@ test('system admins can navigate, maintain backgrounds, replace duties and confi
   } finally {
     await limit.fill(String(oldLimit));
     await page.getByRole('button', { name: /保存上限/ }).click();
-    await expect(page.getByText('在办数量上限已保存', { exact: true })).toBeVisible();
+    await expect(page.getByText('同时处理工单上限已保存', { exact: true })).toBeVisible();
   }
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

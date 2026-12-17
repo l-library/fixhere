@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Button } from 'antd';
-import { Link, Navigate, NavLink, Route, Routes, useParams, useSearchParams } from 'react-router-dom';
+import { InboxOutlined, SolutionOutlined, TeamOutlined } from '@ant-design/icons';
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../identity/AuthContext';
 import type { Me } from '../identity/api';
 import { reports, request } from '../reporting/api';
@@ -12,13 +13,13 @@ import { Load, PriorityLabel, Status, statusLabels, SubmittedAt } from '../repor
 import type { Page } from '../reporting/types';
 import { maintenance, type Event, type Result, type WorkView } from './api';
 import { AttachmentLinks } from './AttachmentLinks';
-import { Reminders } from './Reminders';
 import { WorkflowActions } from './WorkflowActions';
 import '../reporting/report.css';
 import '../reporting/records.css';
 import './maintenance.css';
 
-const views: Record<WorkView, string> = { pool: '维修池', assigned: '本人处理', managed: '区域管理' };
+const viewIcons = { pool: <InboxOutlined aria-hidden />, assigned: <SolutionOutlined aria-hidden />, managed: <TeamOutlined aria-hidden /> };
+const views: Record<WorkView, string> = { pool: '待领取工单', assigned: '我处理的工单', managed: '区域管理' };
 const eventNames: Record<string, string> = {
   SUBMITTED: '提交报修', CLAIMED: '领取', ASSIGNED: '指派', REASSIGNED: '转派',
   REPAIR_RESULT_SUBMITTED: '提交维修结果', ACCEPTED: '验收通过', REJECTED: '退回维修', PRIORITY_CHANGED: '调整优先级',
@@ -31,7 +32,6 @@ function WorkList({ view }: { view: WorkView }) {
   function next(page: number) { const result = new URLSearchParams(query); result.set('page', String(page)); return `?${result}`; }
   return <>
     <h1>{views[view]}</h1>
-    <p>仅显示当前账号有权处理或查看的工单；在办包含处理中和待验收。</p>
     <section className="report-panel work-list">
       <TicketFilters />
       <Load key={`${view}-${query}`} load={load}>{data => <>
@@ -59,15 +59,15 @@ function History({ id, kind }: { id: string; kind: 'results' | 'events' }) {
     <Load<Page<Result | Event>> key={page} load={load}>{data => <>
       {!data.items.length && <p>暂无记录。</p>}
       <ol>{data.items.map(item => <li key={item.id}>{'description' in item ? <>
-        <SubmittedAt value={item.createdAt} /><p>{item.description}</p><small>提交人：{item.submittedById}</small>
+        <SubmittedAt value={item.createdAt} /><p>{item.description}</p><small>提交人：{item.submittedByName}</small>
         <AttachmentLinks ticketId={id} fileIds={item.attachmentIds} />
       </> : <>
         <strong>{eventNames[item.type] ?? item.type}</strong> · <SubmittedAt value={item.occurredAt} />
         <p>{item.fromStatus && `${statusLabels[item.fromStatus]} → `}{statusLabels[item.toStatus]}</p>
-        {item.assigneeId && <p>处理人：{item.assigneeId}</p>}
-        {item.previousAssigneeId && item.previousAssigneeId !== item.assigneeId && <p>原处理人：{item.previousAssigneeId}</p>}
+        {item.assigneeName && <p>处理人：{item.assigneeName}</p>}
+        {item.previousAssigneeName && item.previousAssigneeId !== item.assigneeId && <p>原处理人：{item.previousAssigneeName}</p>}
         {item.priority && <p>{item.previousPriority && <><PriorityLabel value={item.previousPriority} /> → </>}<PriorityLabel value={item.priority} /></p>}
-        {item.reason && <p>{item.reason}</p>}<small>操作者：{item.actorId}</small>
+        {item.reason && <p>{item.reason}</p>}<small>操作者：{item.actorName}</small>
       </>}</li>)}</ol>
       {data.totalPages > 1 && <nav aria-label={kind === 'results' ? '维修结果分页' : '操作历史分页'}>
         <Button disabled={!page} onClick={() => setPage(n => n - 1)}>上一页记录</Button>
@@ -88,7 +88,7 @@ function WorkDetail() {
   }, [id]);
   return <>
     <h1>工单维修详情</h1>
-    <p><Link to="/maintenance/assigned">本人处理</Link> · <Link to="/reports/mine">我的报修</Link></p>
+    <p><Link className="back-link" to="/reports/mine">我的工单</Link></p>
     <Button onClick={() => refresh(n => n + 1)}>刷新工单</Button>
     <Load key={`${id}-${revision}`} load={load}>{({ ticket, me, active }) => <div className="work-detail">
       <article className="report-panel work-overview">
@@ -100,7 +100,8 @@ function WorkDetail() {
             <ReportPhotoLinks ticketId={ticket.id} fileIds={ticket.attachmentIds} label="报修图片附件" />
           </dd>
           {ticket.originalDescription !== ticket.description && <><dt>原始描述</dt><dd>{ticket.originalDescription}</dd></>}
-          <dt>当前处理人</dt><dd>{ticket.assigneeId ?? '尚未分配'}</dd>
+          <dt>报修人</dt><dd>{ticket.reporterName}</dd>
+          <dt>当前处理人</dt><dd>{ticket.assigneeName ?? '尚未分配'}</dd>
           <dt>最近更新</dt><dd><SubmittedAt value={ticket.updatedAt} /></dd>
           {ticket.pendingRepairResult && <><dt>当前待验收结果</dt><dd>
             {ticket.pendingRepairResult.description}
@@ -117,20 +118,23 @@ function WorkDetail() {
 
 export default function MaintenancePage() {
   const { me, loading } = useAuth();
+  const location = useLocation();
+  const technician = me?.roles.includes('TECHNICIAN');
+  const manager = me?.roles.includes('AREA_ADMIN');
+  const allowed = (view: WorkView) => view === 'managed' ? manager : technician;
+  const denied = <section className="report-panel work-overview"><h1>无权访问</h1><p>当前账号没有这项工作职责。</p><Link to="/">返回首页</Link></section>;
   return <div className="report-site">
     <ReportHeader />
     <main className="report-main maintenance-main">
-      <nav className="work-nav" aria-label="维修工作台">
-        {Object.entries(views).map(([view, label]) => <NavLink key={view} to={`/maintenance/${view}`}>{label}</NavLink>)}
-        <NavLink to="/maintenance/reminders">到期提醒</NavLink>
-      </nav>
-      <p className="work-emergency">本服务仅处理非紧急公共设施故障。紧急情况请联系学校应急渠道。</p>
-      {loading ? <p role="status">正在检查登录状态…</p> : !me ? <p>请<Link to="/login">登录</Link>后进入维修工作台。</p> : <Routes>
-        <Route index element={<Navigate to="pool" replace />} />
-        <Route path="pool" element={<WorkList view="pool" />} />
-        <Route path="assigned" element={<WorkList view="assigned" />} />
-        <Route path="managed" element={<WorkList view="managed" />} />
-        <Route path="reminders" element={<Reminders />} />
+      {(technician || manager) && <nav className="work-nav" aria-label="维修工作台">
+        {(Object.keys(views) as WorkView[]).filter(allowed).map(view =>
+          <NavLink key={view} to={`/maintenance/${view}`}>{viewIcons[view]}{views[view]}</NavLink>)}
+      </nav>}
+      {loading ? <p role="status">正在加载…</p> : !me ? <p>请<Link to="/login" state={{ from: location.pathname + location.search }}>登录</Link>后进入维修工作台。</p> : <Routes>
+        <Route index element={technician || manager ? <Navigate to={technician ? 'pool' : 'managed'} replace /> : denied} />
+        <Route path="pool" element={allowed('pool') ? <WorkList view="pool" /> : denied} />
+        <Route path="assigned" element={allowed('assigned') ? <WorkList view="assigned" /> : denied} />
+        <Route path="managed" element={allowed('managed') ? <WorkList view="managed" /> : denied} />
         <Route path="tickets/:id" element={<WorkDetail />} />
         <Route path="*" element={<p>页面不存在。</p>} />
       </Routes>}

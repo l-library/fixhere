@@ -2,7 +2,7 @@
 !theme plain
 skinparam defaultFontName SansSerif
 skinparam shadowing false
-title FixHere — 维修结果与验收（目标交互，SRS 0.4）
+title FixHere — 维修结果与验收（目标交互，SRS 0.7）
 actor "当前维修人员" as Tech
 actor "报修人 / 本区域管理员" as Acceptor
 participant "Controller / Service" as API

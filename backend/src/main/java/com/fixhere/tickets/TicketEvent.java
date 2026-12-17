@@ -98,7 +98,7 @@ public class TicketEvent {
         event.actorId = ticket.getReporterId();
         event.occurredAt = ticket.getCreatedAt();
         event.toStatus = TicketStatus.UNCLAIMED;
-        event.priority = TicketPriority.NORMAL;
+        event.priority = ticket.getPriority();
         return event;
     }
 

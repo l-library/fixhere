@@ -86,7 +86,7 @@ class ReportService {
         }
         directory().lockActiveReferences(form.areaId(), form.categoryId());
         var ticket = tickets.save(new Ticket(reporter.accountId(), form.areaId(), form.categoryId(),
-                form.title().strip(), form.originalDescription(), form.description(), form.locationText().strip()));
+                form.title().strip(), form.originalDescription(), form.description(), form.locationText().strip(), form.priority()));
         entities.flush();
         entities.persist(TicketEvent.submitted(ticket));
         entities.flush();
@@ -121,14 +121,17 @@ class ReportService {
                 .param(id).query(Long.class).single();
         // Include only the pictures owned by each comment on this page, in one query.
         var items = jdbc.sql("""
-                select c.id, c.author_id, c.content, c.created_at,
+                select c.id, c.author_id, a.display_name as author_name, c.content, c.created_at,
                        array(select a.file_id from fixhere.ticket_attachment a
                              where a.ticket_id=c.ticket_id and a.owner_kind='COMMENT' and a.owner_id=c.id
                              order by a.created_at, a.file_id) as photos
-                from fixhere.ticket_comment c where c.ticket_id = ? order by c.created_at, c.id limit ? offset ?
+                from fixhere.ticket_comment c left join fixhere.account a on a.id=c.author_id
+                where c.ticket_id = ? order by c.created_at, c.id limit ? offset ?
                 """).params(id, size, offset).query((rs, row) -> {
             UUID author = rs.getObject("author_id", UUID.class);
-            return new Comment(rs.getObject("id", UUID.class), id, author, rs.getString("content"),
+            String authorName = rs.getString("author_name");
+            return new Comment(rs.getObject("id", UUID.class), id, author,
+                    authorName == null ? "未知用户" : authorName, rs.getString("content"),
                     rs.getTimestamp("created_at").toInstant(), List.of((UUID[]) rs.getArray("photos").getArray()),
                     viewer.accountId().equals(author));
         }).list();
@@ -153,7 +156,9 @@ class ReportService {
         attachments.bind(COMMENT, id, commentId, input.attachmentIds(), viewer.accountId());
         List<UUID> photos = input.attachmentIds() == null || input.attachmentIds().isEmpty()
                 ? List.of() : attachments.forOwner(COMMENT, commentId);
-        return new Comment(commentId, id, viewer.accountId(), content, createdAt, photos, true);
+        var names = views.displayNames(List.of(viewer.accountId()));
+        return new Comment(commentId, id, viewer.accountId(), TicketViews.nameOf(names, viewer.accountId()),
+                content, createdAt, photos, true);
     }
 
     @Transactional

@@ -55,3 +55,61 @@ describe('区域背景说明维护', () => {
     await waitFor(() => expect(update).toHaveBeenCalledExactlyOnceWith('area', { name: '教学楼', background: '', enabled: false }));
   });
 });
+
+describe('地图位置选择', () => {
+  const map: api.MapInfo = { version: 2, fileId: 'map-file', uploadedAt: '2026-12-16T08:00:00Z', uploadedBy: 'admin' };
+
+  function showMap(markers: api.Marker[] = []) {
+    vi.spyOn(api, 'currentMap').mockResolvedValue(map);
+    vi.spyOn(api, 'listMarkers').mockResolvedValue(markers);
+    render(<LocationAdminPage />);
+  }
+
+  it('lets the user click the campus map and saves the normalized position', async () => {
+    const save = vi.spyOn(api, 'setMarker').mockResolvedValue({
+      areaId: 'area', mapVersion: 2, xRatio: '0.25', yRatio: '0.25', confirmed: true,
+    });
+    showMap();
+    const mapButton = await screen.findByRole('button', { name: '校园平面图（教学楼）：点击选择位置' });
+    await waitFor(() => expect(mapButton).toBeEnabled());
+    vi.spyOn(mapButton, 'getBoundingClientRect').mockReturnValue({
+      left: 0, top: 0, right: 200, bottom: 100, width: 200, height: 100, x: 0, y: 0, toJSON: () => ({}),
+    });
+    fireEvent.click(mapButton, { clientX: 50, clientY: 25, detail: 1 });
+    const saveButton = screen.getByRole('button', { name: '保存标记' });
+    expect(saveButton).toBeEnabled();
+    expect(screen.getByText('已选位置：左 25%，上 25%')).toBeVisible();
+    fireEvent.click(saveButton);
+    await waitFor(() => expect(save).toHaveBeenCalledExactlyOnceWith('area', 0.25, 0.25));
+  });
+
+  it('moves the position with arrow keys, including a larger Shift step', async () => {
+    const save = vi.spyOn(api, 'setMarker').mockResolvedValue({
+      areaId: 'area', mapVersion: 2, xRatio: '0.51', yRatio: '0.55', confirmed: true,
+    });
+    showMap();
+    const mapButton = await screen.findByRole('button', { name: '校园平面图（教学楼）：点击选择位置' });
+    await waitFor(() => expect(mapButton).toBeEnabled());
+    fireEvent.keyDown(mapButton, { key: 'ArrowRight' });
+    fireEvent.keyDown(mapButton, { key: 'ArrowDown', shiftKey: true });
+    expect(screen.getByText('已选位置：左 51%，上 55%')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '保存标记' }));
+    await waitFor(() => expect(save).toHaveBeenCalledExactlyOnceWith('area', 0.51, 0.55));
+  });
+
+  it('shows an existing marker in human-readable percentages and allows moving it', async () => {
+    showMap([{ areaId: 'area', mapVersion: 2, xRatio: '0.25', yRatio: '0.4', confirmed: true }]);
+    expect(await screen.findByText('左 25%，上 40%')).toBeVisible();
+    await waitFor(() => expect(screen.getByRole('button', { name: '保存标记' })).toBeEnabled());
+    expect(screen.getByText('已选位置：左 25%，上 40%')).toBeVisible();
+  });
+
+  it('asks for a map first instead of showing coordinate inputs or a broken marker control', async () => {
+    render(<LocationAdminPage />);
+    expect(await screen.findByText('还没有校园平面图')).toBeVisible();
+    expect(screen.getByText('请先在上方上传校园平面图，再给区域选择地图位置。没有地图不影响文字报修。')).toBeVisible();
+    expect(screen.queryByRole('combobox', { name: '选择区域' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('横坐标比例')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('纵坐标比例')).not.toBeInTheDocument();
+  });
+});

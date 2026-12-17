@@ -13,16 +13,23 @@ import './records.css';
 const views = {
   mine: ['我的工单', '查看报修进度，补充现场信息或回复维修人员。'],
   following: ['我的关注', '跟踪你关注的设施故障，了解最新处理进度。'],
-  summaries: ['浏览工单', '按区域和类别查找相似故障。这里只展示脱敏摘要和进度。'],
+  summaries: ['浏览工单', '按区域和类别查找相似故障，查看处理进度。'],
 };
 
-function EmptyRecords({ mine, filtered }: { mine: boolean; filtered: boolean }) {
+const emptyCopy = {
+  mine: { icon: <FileTextOutlined />, title: '还没有报修记录', text: '发现公共设施故障，可以提交报修。', link: '/reports', action: '去报修' },
+  following: { icon: <StarOutlined />, title: '还没有关注工单', text: '浏览工单时可以关注故障，方便持续查看进度。', link: '/reports/summaries', action: '去浏览工单' },
+  summaries: { icon: <FileTextOutlined />, title: '还没有可查看的工单', text: '已提交的公共设施报修会显示在这里。', link: '/reports', action: '去报修' },
+};
+
+function EmptyRecords({ view, filtered }: { view: keyof typeof views; filtered: boolean }) {
+  const content = emptyCopy[view];
   return (
     <div className="records-empty">
-      <span aria-hidden="true">{mine ? <FileTextOutlined /> : <StarOutlined />}</span>
-      <h2>{filtered ? '没有符合条件的工单' : mine ? '还没有报修记录' : '暂无工单摘要'}</h2>
-      <p>{filtered ? '可以调整或清空筛选条件。' : '发现新的公共设施故障，可以提交报修。'}</p>
-      <Link to="/reports">去报修 <ArrowRightOutlined aria-hidden /></Link>
+      <span aria-hidden="true">{content.icon}</span>
+      <h2>{filtered ? '没有符合条件的工单' : content.title}</h2>
+      <p>{filtered ? '可以调整或清空筛选条件。' : content.text}</p>
+      {!filtered && <Link to={content.link}>{content.action} <ArrowRightOutlined aria-hidden /></Link>}
     </div>
   );
 }
@@ -70,7 +77,7 @@ export function ReportList({ view }: { view: keyof typeof views }) {
           mine ? reports.mine(query(page), signal) : reports.summaries(query(page), following, signal)}>
           {data => (
             <>
-              {!data.items.length ? <EmptyRecords mine={mine} filtered={filtered} /> : (
+              {!data.items.length ? <EmptyRecords view={view} filtered={filtered} /> : (
                 <ul className="records-list">
                   {data.items.map(item => (
                     <li key={item.id}>
@@ -81,8 +88,10 @@ export function ReportList({ view }: { view: keyof typeof views }) {
                       ) : !mine && 'following' in item && (
                         <div className="summary-row">
                           <Link className="record-row" state={{ following }} to={`/reports/summaries/${item.id}?${query(page)}`}>
-                            <RecordRow item={item} label={item.safeSummary?.trim()} />
+                            <RecordRow item={item} label={item.title} />
                           </Link>
+                          <p className="public-fault-location"><EnvironmentOutlined aria-hidden />{item.locationText}</p>
+                          <p className="public-fault-description">{item.description}</p>
                           <FollowButton ticket={item} onUnfollow={() => {
                             if (!following) return;
                             if (data.items.length === 1 && page > 0) setParams(query(page - 1));
@@ -115,7 +124,7 @@ export function SummaryDetail() {
   return (
     <>
       <div className="page-heading record-heading">
-        <h1>工单摘要</h1>
+        <h1>故障详情</h1>
         <Link to={`/reports/${state?.following ? 'following' : 'summaries'}${search}`}><ArrowLeftOutlined aria-hidden /> 返回列表</Link>
       </div>
       <Load key={id} load={signal => reports.summary(id!, signal)}>
@@ -123,11 +132,13 @@ export function SummaryDetail() {
           <article className="report-panel record-overview summary-overview">
             <div>
               <span className="record-icon" aria-hidden="true"><CategoryIcon name={item.categoryName} /></span>
-              <h2>{item.areaName} · {item.categoryName}</h2>
+              <h2>{item.title}</h2>
               <Status value={item.status} />
             </div>
             <dl>
-              {item.safeSummary?.trim() && <><dt>故障摘要</dt><dd>{item.safeSummary}</dd></>}
+              <dt>维修类别</dt><dd>{item.categoryName}</dd>
+              <dt>故障地点</dt><dd>{item.areaName} · {item.locationText}</dd>
+              <dt>故障描述</dt><dd>{item.description}</dd>
               <dt>处理顺序</dt><dd><PriorityLabel value={item.priority} /></dd>
               <dt>提交时间</dt><dd><SubmittedAt value={item.createdAt} /></dd>
               <dt>最近更新</dt><dd><SubmittedAt value={item.updatedAt} /></dd>

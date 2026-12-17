@@ -2,15 +2,20 @@
 !theme plain
 skinparam defaultFontName SansSerif
 skinparam shadowing false
-title FixHere — 报修与 AI 降级（目标交互，SRS 0.4）
+title FixHere — 报修与 AI 降级（目标交互，SRS 0.7）
 actor 报修人 as User
 participant React as UI
 participant "Spring MVC / 业务服务" as API
 database PostgreSQL as DB
 participant "外部模型 API" as AI
-User -> UI : 选择区域/类别，填写标题、原始描述和具体位置
+opt 使用已配置的校园地图
+  User -> UI : 放大/缩小/还原，滚动查看并选择区域圆点
+  UI -> UI : 同步底图与点位，填写所在区域
+end
+User -> UI : 选择区域/类别，填写标题、原始描述、具体位置及优先级（默认 NORMAL）
 opt 用户请求 AI 辅助
-  UI -> API : 当前输入 + 表单编辑版本（异步请求）
+  User -> UI : 打开助手，在独立输入区选择区域并描述故障
+  UI -> API : 助手输入（异步；编辑防护版本仅在前端维护）
   API -> DB : 读取有效选项、背景、有权访问的候选
   DB --> API : 脱敏所需的业务数据
   API -> AI : 仅必要的脱敏内容与结构化约束
@@ -24,7 +29,7 @@ alt 用户直接提交或 AI 尚未返回
     API -> DB : ROLLBACK
     API --> UI : 400 VALIDATION_FAILED；保留输入
   else 引用有效
-    API -> DB : 保留原始/正式描述，创建 UNCLAIMED + NORMAL 工单与事件；COMMIT
+    API -> DB : 保留原始/正式描述，创建 UNCLAIMED + 所选优先级工单与一致事件；COMMIT
     DB --> API : 工单标识
     API --> UI : 创建成功
   end
@@ -41,12 +46,13 @@ opt 存在 AI 请求
     else 输入仍匹配且尚未提交
       UI --> User : 展示建议，允许修改或忽略
       User -> UI : 明确采用选定建议
-      UI -> UI : 将采用的建议写入表单
+      UI -> UI : 将助手原始描述、区域及采用的建议写入表单
     end
   end
 end
 note over UI,API
   标题可手工填写，AI 返回结构化字段，但 description 仍为自由文本
+  主表单仅一个描述框；采用 AI 的原文内部保留，编辑只修改正式描述
   表单编辑版本用于防晚到覆盖，不是工单的持久化 version
   候选展示受权限限制；模型结果不自动合并、删单或阻止提交
 end note

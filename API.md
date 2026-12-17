@@ -35,7 +35,7 @@ A 已开放（均相对 `/api/v1`）：`GET /auth/csrf`、`POST /auth/login`、`
 | `PUT /tickets/{id}/follow`、`DELETE /tickets/{id}/follow` | 关注与取消关注均可重复执行，成功返回 204，不改变工单版本。 |
 | `GET /ticket-summaries`、`GET /ticket-summaries/{id}` | 有效账号可读脱敏摘要。列表加 `following=true` 只看本人关注，默认显示全部。 |
 
-列表、详情和摘要补充 `areaName` 和 `categoryName`。详情返回 `canComment`，评论返回 `mine`，摘要返回 `following`。摘要的 `safeSummary` 只返回固定的故障短语（如“照明闪烁”）。未识别时返回 `null`，前端仍显示区域、类别与进度。标题限 100 字，位置 300 字，原始描述、正式描述与评论各 5000 字。工单附件的请求、绑定和下载规则见下方“工单契约”及 [附件契约](docs/ac-contract.md#10-附件绑定与受控下载已确认2026-12-16)。报修和评论可先调用 `POST /files` 上传，再在同一账号下分别提交本次的 `attachmentIds`。省略或传空数组即为纯文字。
+列表、详情和摘要补充 `areaName` 和 `categoryName`。详情返回 `canComment`，评论返回 `mine`，摘要返回 `following`。公开投影返回 `title`、`description` 和 `locationText`，使用与既有 AI 输入一致的规则隐去常见联系方式和身份标识，并做 NFKC 归一化；不再返回固定关键词 `safeSummary`。这不意味着自由文本能被完全匿名化，也不放开完整详情、沟通或附件读取。标题限 100 字，位置 300 字，原始描述、正式描述与评论各 5000 字。工单附件的请求、绑定和下载规则见下方“工单契约”及 [附件契约](docs/ac-contract.md#10-附件绑定与受控下载已确认2026-12-16)。报修和评论可先调用 `POST /files` 上传，再在同一账号下分别提交本次的 `attachmentIds`。省略或传空数组即为纯文字。
 
 ### 查重与提示约定
 
@@ -64,9 +64,12 @@ A 已开放（均相对 `/api/v1`）：`GET /auth/csrf`、`POST /auth/login`、`
   "locationText": "二楼东区阅览室",
   "originalDescription": "昨天下午开始，二楼东区靠窗的第二盏灯一直闪烁，影响自习。",
   "description": "二楼东区阅览室靠窗第二盏灯持续闪烁，影响自习。",
-  "title": "二楼东区阅览室灯管闪烁"
+  "title": "二楼东区阅览室灯管闪烁",
+  "priority": "NORMAL"
 }
 ```
+
+界面只提供一个故障描述输入框。手工报修将当前输入同时写入 `originalDescription` 与 `description`；采用 AI 后，前者保留该次助手原文，后者取用户最终编辑的描述。接口字段及后端校验不变。当前 AI 草稿尚无整理后的故障描述，采用时先填入助手原文供用户编辑；该能力缺口由 [Issue #17](https://github.com/l-library/fixhere/issues/17) 单独跟进。
 
 成功后从 201 响应读取 `id` 和 `status`（初始为 `UNCLAIMED`）。详情使用 `GET /api/v1/tickets/{id}`，评论使用 `GET /api/v1/tickets/{id}/comments?page=0&size=20`。补充说明用 `POST /api/v1/tickets/{id}/comments`，请求体如 `{"content":"靠窗第二盏灯仍在闪烁。"}`。
 
@@ -80,7 +83,7 @@ A 已开放（均相对 `/api/v1`）：`GET /auth/csrf`、`POST /auth/login`、`
 }
 ```
 
-响应包含 `available`、可空的 `draft` 和 `locationHint`、`matches` 列表及 `matchingAvailable`。采用草稿时只更新标题、类别及地点，保留原始描述。查重不可用时不能将空列表解释为没有重复。点击关注后使用 `matches[].ticket.id`，不授予本人详情权限。
+响应包含 `available`、可空的 `draft` 和 `locationHint`、`matches` 列表及 `matchingAvailable`。界面从独立的助手输入区发起请求，不要求主表单预填；采用草稿时将该区的原始描述、区域及建议标题、类别、地点写入主表单，未采用不改动主表单。查重不可用时不能将空列表解释为没有重复。点击关注后使用 `matches[].ticket.id`，不授予本人详情权限。
 
 ## 通用约定
 
@@ -132,18 +135,18 @@ A/C 的身份、配对范围授权、在办上限、行锁协议及接入路径�
 
 <a id="工单契约srs-03"></a>
 
-## 工单契约（SRS 0.4）
+## 工单契约（SRS 0.7）
 
 以下路径均相对于 `/api/v1`。职责与限制以 [SRS](docs/SRS.md) 为准，B 的报修与下表 C 流转接口均已实现。字段以 OpenAPI 为准。报修、评论和维修结果已按 [ac-contract](docs/ac-contract.md) §10 共用附件绑定与工单范围下载。
 
 ### 请求与响应
 
-- **创建请求**：`areaId`、`categoryId`、`title`、`originalDescription`、`description`、`locationText` 必填；`attachmentIds` 可省略，默认空列表，按附件契约接受 0–5 个本人上传且尚未绑定的文件 ID。身份、状态、优先级、版本和时间由后端设置，不允许客户端赋值。
+- **创建请求**：`areaId`、`categoryId`、`title`、`originalDescription`、`description`、`locationText` 必填；`attachmentIds` 可省略，默认空列表，按附件契约接受 0–5 个本人上传且尚未绑定的文件 ID。`priority` 可选 LOW / NORMAL / HIGH，省略或 null 为 NORMAL，未知值拒绝；SUBMITTED 事件记录实际初始值。身份、状态、版本和时间仍由后端设置，不允许客户端赋值。
 - **TicketState**：`id`、`status`、`priority`、`assigneeId`、`pendingRepairResultId`、`version`、`updatedAt`；可空 ID 以 null 表达。
-- **TicketDetail**：包含 SRS 4.1 的工单字段、报修 `attachmentIds` 和可空 `pendingRepairResult`。当前结果包含 `id/ticketId/submittedById/description/createdAt/attachmentIds`；历史结果、事件和评论独立分页。
-- **TicketListItem**：`id/title/areaId/categoryId/status/priority/assigneeId/version/createdAt/updatedAt`，用于已有完整业务访问权限的列表。
-- **TicketSummary**：`id/areaId/categoryId/status/priority/createdAt/updatedAt` 及可空 `safeSummary`。摘要文本须经脱敏，不直接映射标题或描述；不含报修人/处理人身份、联系方式、原始或正式描述、沟通、附件 ID 和内部事件。
-- **RepairResult** 和 **TicketEvent** 的字段见 SRS 4.2；评论返回 `id/ticketId/authorId/content/createdAt/attachmentIds`。仅满足完整业务访问权限的用户可读取这些记录。
+- **TicketDetail**：包含 SRS 4.1 的工单字段、报修 `attachmentIds` 和可空 `pendingRepairResult`；另返回 `reporterName`、`assigneeName`、`areaName`、`categoryName`。当前结果包含 `id/ticketId/submittedById/submittedByName/description/createdAt/attachmentIds`；历史结果、事件和评论独立分页。
+- **TicketListItem**：`id/title/areaId/categoryId/status/priority/assigneeId/version/createdAt/updatedAt` 及 `areaName/categoryName`，用于已有完整业务访问权限的列表。
+- **TicketSummary**：`id/areaId/categoryId/status/priority/createdAt/updatedAt` 及 `title/description/locationText`、`areaName/categoryName`、`following`。三个公开文本字段须经规则脱敏；不返回报修人/处理人 ID 或显示名、原始描述、沟通、附件 ID 和内部事件。有效账号均可读该公开投影；完整详情、评论、事件及附件继续验证原有业务权限，关注不扩大权限。
+- **RepairResult** 和 **TicketEvent** 的字段见 SRS 4.2，另返回各自身份显示名：`RepairResult.submittedByName`、`TicketEvent.actorName/previousAssigneeName/assigneeName`。评论返回 `id/ticketId/authorId/authorName/content/createdAt/attachmentIds/mine`。显示名取账号当前 `display_name`，缺失账号回退为“未知用户”；仅满足完整业务访问权限的用户可读取这些记录。
 
 维修页面入口为 `/maintenance/pool`、`/maintenance/assigned`、`/maintenance/managed`、`/maintenance/tickets/{id}`；报修人可从本人详情进入验收。`GET /tickets/assignee-options?areaId=...&categoryId=...&page=0&size=20` 返回本区域管理员可选的分页 `id/displayName`，候选不保证有剩余名额，写入时重新校验。
 

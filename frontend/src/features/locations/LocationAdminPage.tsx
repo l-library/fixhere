@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Card, Input, InputNumber, Space, Table, Tag, Typography, Upload } from 'antd';
+import { Alert, Button, Card, Input, Space, Table, Tag, Typography, Upload } from 'antd';
 import {
   createArea, createCategory, currentMap, listAreas, listCategories, listMarkers,
   setMap, setMarker, updateArea, updateCategory, uploadFiles,
@@ -17,8 +17,7 @@ export function LocationAdminPage() {
   const [editingArea, setEditingArea] = useState<Area>();
   const [categoryName, setCategoryName] = useState('');
   const [markerArea, setMarkerArea] = useState<string>();
-  const [xRatio, setXRatio] = useState<number | null>(0.5);
-  const [yRatio, setYRatio] = useState<number | null>(0.5);
+  const [markerPosition, setMarkerPosition] = useState<{ x: number; y: number } | null>(null);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
 
@@ -33,13 +32,50 @@ export function LocationAdminPage() {
       setCategories(categoryList);
       setCurrent(mapInfo);
       setMarkers(markerList);
-      if (!markerArea && areaList.length > 0) setMarkerArea(areaList[0].id);
+      if (!markerArea && areaList.length > 0) {
+        const firstArea = areaList[0].id;
+        const existing = markerList.find(marker => marker.areaId === firstArea);
+        setMarkerArea(firstArea);
+        setMarkerPosition(existing ? { x: Number(existing.xRatio), y: Number(existing.yRatio) } : null);
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : '加载失败');
     } finally {
       setBusy(false);
     }
   };
+
+  function chooseArea(id: string) {
+    setMarkerArea(id);
+    const existing = markers.find(marker => marker.areaId === id);
+    setMarkerPosition(existing ? { x: Number(existing.xRatio), y: Number(existing.yRatio) } : null);
+  }
+
+  function choosePoint(clientX: number, clientY: number, rect: DOMRect) {
+    if (!rect.width || !rect.height) return;
+    const round = (value: number) => Number(value.toFixed(4));
+    setMarkerPosition({
+      x: round(Math.min(1, Math.max(0, (clientX - rect.left) / rect.width))),
+      y: round(Math.min(1, Math.max(0, (clientY - rect.top) / rect.height))),
+    });
+  }
+
+  function nudgePoint(key: string, largeStep: boolean) {
+    const moves: Record<string, [number, number]> = {
+      ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
+    };
+    const move = moves[key];
+    if (!move) return false;
+    const step = largeStep ? 0.05 : 0.01;
+    setMarkerPosition(current => {
+      const base = current ?? { x: 0.5, y: 0.5 };
+      return {
+        x: Number(Math.min(1, Math.max(0, base.x + move[0] * step)).toFixed(4)),
+        y: Number(Math.min(1, Math.max(0, base.y + move[1] * step)).toFixed(4)),
+      };
+    });
+    return true;
+  }
 
   useEffect(() => { void load(); }, []);
 
@@ -56,6 +92,8 @@ export function LocationAdminPage() {
     }
   }
 
+  const selectedArea = areas.find(area => area.id === markerArea);
+
   return (
     <>
       <ReportHeader />
@@ -63,8 +101,8 @@ export function LocationAdminPage() {
       <Typography.Title level={2}>区域、类别与地图配置</Typography.Title>
       {error && <Alert className="form-alert" type="error" title={error} />}
       {areas.length === 0 && (
-        <Alert className="form-alert" type="info" title="尚未配置服务区域"
-          description="普通用户会看到配置说明。请先由系统管理员添加区域。" />
+        <Alert className="form-alert" type="info" title="还没有服务区域"
+          description="请先在上方添加区域，报修时才能选择地点。" />
       )}
 
       <Card title="服务区域" className="wide-card">
@@ -153,6 +191,7 @@ export function LocationAdminPage() {
             void run(async () => {
               const uploaded = await uploadFiles([file as unknown as File]);
               await setMap(uploaded[0].id);
+              setMarkerPosition(null);
             });
             return false;
           }}>
@@ -160,37 +199,75 @@ export function LocationAdminPage() {
         </Upload>
       </Card>
 
-      <Card title="区域标记" className="wide-card">
-        <Typography.Paragraph type="secondary">
-          坐标为底图上的相对比例，范围 0–1。地图缺失或标记未确认不影响文字报修。
-        </Typography.Paragraph>
-        <Space wrap className="inline-form">
-          <select aria-label="选择区域" value={markerArea} onChange={event => setMarkerArea(event.target.value)}>
-            {areas.map(area => <option key={area.id} value={area.id}>{area.name}</option>)}
-          </select>
-          <InputNumber aria-label="横坐标比例" min={0} max={1} step={0.01} value={xRatio}
-            onChange={value => setXRatio(value)} />
-          <InputNumber aria-label="纵坐标比例" min={0} max={1} step={0.01} value={yRatio}
-            onChange={value => setYRatio(value)} />
-          <Button type="primary" disabled={!markerArea || xRatio === null || yRatio === null || !map}
-            loading={busy}
-            onClick={() => void run(() => setMarker(markerArea!, xRatio!, yRatio!))}>保存标记</Button>
-        </Space>
-        <Table dataSource={markers} rowKey="areaId" pagination={false} size="small"
-          columns={[
-            {
-              title: '区域', dataIndex: 'areaId', key: 'areaId',
-              render: (id: string) => areas.find(area => area.id === id)?.name ?? id,
-            },
-            { title: '横坐标', dataIndex: 'xRatio', key: 'xRatio' },
-            { title: '纵坐标', dataIndex: 'yRatio', key: 'yRatio' },
-            {
-              title: '确认状态', dataIndex: 'confirmed', key: 'confirmed',
-              render: (confirmed: boolean) => <Tag color={confirmed ? 'green' : 'orange'}>
-                {confirmed ? `第 ${map?.version ?? ''} 版已确认` : '需重新确认'}
-              </Tag>,
-            },
-          ]} />
+      <Card title="区域地图位置" className="wide-card">
+        {map ? <>
+          <Typography.Paragraph id="map-picker-help" className="map-help">
+            {selectedArea ? `正在为「${selectedArea.name}」选择位置。` : '请先选择区域。'}
+            在图上点击即可选位置，也可用方向键微调（按住 Shift 移动更快）。
+          </Typography.Paragraph>
+          <Space wrap className="inline-form">
+            <select aria-label="选择区域" value={markerArea ?? ''} onChange={event => chooseArea(event.target.value)}>
+              {areas.map(area => <option key={area.id} value={area.id}>{area.name}</option>)}
+            </select>
+            <Button type="primary" disabled={!markerArea || !markerPosition} loading={busy}
+              onClick={() => void run(() => setMarker(markerArea!, markerPosition!.x, markerPosition!.y))}>保存标记</Button>
+            <Typography.Text type="secondary" aria-live="polite">
+              {markerPosition
+                ? `已选位置：左 ${Math.round(markerPosition.x * 100)}%，上 ${Math.round(markerPosition.y * 100)}%`
+                : '尚未选择位置'}
+            </Typography.Text>
+          </Space>
+          <button
+            type="button"
+            className="map-picker"
+            aria-label={`校园平面图${selectedArea ? `（${selectedArea.name}）` : ''}：点击选择位置`}
+            aria-describedby="map-picker-help"
+            disabled={busy || !markerArea}
+            onClick={event => {
+              if (event.detail === 0) {
+                setMarkerPosition(current => current ?? { x: 0.5, y: 0.5 });
+                return;
+              }
+              choosePoint(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect());
+            }}
+            onKeyDown={event => {
+              if (nudgePoint(event.key, event.shiftKey)) event.preventDefault();
+            }}
+          >
+            <img src={`/api/v1/files/${encodeURIComponent(map.fileId)}`} alt="" draggable={false} />
+            {markers.map(marker => (
+              <span key={marker.areaId} className="map-marker"
+                style={{ left: `${Number(marker.xRatio) * 100}%`, top: `${Number(marker.yRatio) * 100}%` }}
+                aria-hidden="true" />
+            ))}
+            {markerPosition && (
+              <span className="map-marker map-marker-draft"
+                style={{ left: `${markerPosition.x * 100}%`, top: `${markerPosition.y * 100}%` }}
+                aria-hidden="true" />
+            )}
+          </button>
+          <Table dataSource={markers} rowKey="areaId" pagination={false} size="small"
+            columns={[
+              {
+                title: '区域', dataIndex: 'areaId', key: 'areaId',
+                render: (id: string) => areas.find(area => area.id === id)?.name ?? '已停用区域',
+              },
+              {
+                title: '图中位置', key: 'position',
+                render: (_: unknown, marker: Marker) =>
+                  `左 ${Math.round(Number(marker.xRatio) * 100)}%，上 ${Math.round(Number(marker.yRatio) * 100)}%`,
+              },
+              {
+                title: '确认状态', dataIndex: 'confirmed', key: 'confirmed',
+                render: (confirmed: boolean) => <Tag color={confirmed ? 'green' : 'orange'}>
+                  {confirmed ? `第 ${map.version} 版已确认` : '需重新确认'}
+                </Tag>,
+              },
+            ]} />
+        </> : (
+          <Alert type="info" showIcon title="还没有校园平面图"
+            description="请先在上方上传校园平面图，再给区域选择地图位置。没有地图不影响文字报修。" />
+        )}
       </Card>
       </main>
     </>

@@ -48,7 +48,7 @@ export function useReportPhotos() {
       setPhotos(ready);
       return ready.map(photo => photo.id);
     } catch {
-      setError('图片上传失败，请检查网络和图片内容。仅支持不超过 4000 万像素的图片。可重试或移除图片后提交文字。');
+      setError('图片上传失败，请重试，或移除图片后只提交文字。');
       return null;
     }
   }

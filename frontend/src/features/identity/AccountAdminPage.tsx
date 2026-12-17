@@ -4,11 +4,12 @@ import { identityApi, type AccountSummary, type Role } from './api';
 import { listAreas, listCategories } from '../locations/api';
 import { ReportHeader } from '../reporting/ReportHeader';
 
-const ROLE_OPTIONS: { label: string; value: Role }[] = [
-  { label: '维修职责', value: 'TECHNICIAN' },
-  { label: '区域管理职责', value: 'AREA_ADMIN' },
-  { label: '系统管理职责', value: 'SYSTEM_ADMIN' },
-];
+const ROLE_LABELS: Record<Role, string> = {
+  TECHNICIAN: '维修人员',
+  AREA_ADMIN: '区域管理员',
+  SYSTEM_ADMIN: '系统管理员',
+};
+const ROLE_OPTIONS = (Object.keys(ROLE_LABELS) as Role[]).map(value => ({ label: ROLE_LABELS[value], value }));
 
 interface LocationOption { id: string; name: string }
 interface AccountForm {
@@ -25,6 +26,7 @@ export function AccountAdminPage() {
   const [notice, setNotice] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [form] = Form.useForm<AccountForm>();
+  const roles = Form.useWatch('roles', form) ?? [];
   const [policyForm] = Form.useForm<{ activeTicketLimit: number }>();
 
   const load = async () => {
@@ -53,11 +55,11 @@ export function AccountAdminPage() {
     setNotice(undefined);
     const duties = {
       roles: values.roles ?? [],
-      scopes: (values.scopes ?? []).map(value => {
+      scopes: (values.roles?.includes('TECHNICIAN') ? values.scopes ?? [] : []).map(value => {
         const [areaId, categoryId] = value.split(':');
         return { areaId, categoryId };
       }),
-      managedAreas: values.managedAreas ?? [],
+      managedAreas: values.roles?.includes('AREA_ADMIN') ? values.managedAreas ?? [] : [],
     };
     try {
       if (editing) {
@@ -110,7 +112,7 @@ export function AccountAdminPage() {
     setNotice(undefined);
     try {
       policyForm.setFieldsValue(await identityApi.setPolicy(activeTicketLimit));
-      setNotice('在办数量上限已保存');
+      setNotice('同时处理工单上限已保存');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : '保存失败');
     } finally {
@@ -145,17 +147,17 @@ export function AccountAdminPage() {
               <Form.Item name="roles" label="职责">
                 <Select mode="multiple" optionFilterProp="label" options={ROLE_OPTIONS} placeholder="可多选；普通报修账号无需选择" />
               </Form.Item>
-              <Form.Item name="scopes" label="维修范围（区域 × 类别）">
+              {roles.includes('TECHNICIAN') && <Form.Item name="scopes" preserve={false} label="维修范围（区域 × 类别）">
                 <Select mode="multiple" optionFilterProp="label" placeholder="选择区域:类别组合"
                   options={areas.flatMap(area => categories.map(category => ({
                     label: `${area.name} · ${category.name}`,
                     value: `${area.id}:${category.id}`,
                   })))} />
-              </Form.Item>
-              <Form.Item name="managedAreas" label="管理区域">
+              </Form.Item>}
+              {roles.includes('AREA_ADMIN') && <Form.Item preserve={false} name="managedAreas" label="管理区域">
                 <Select mode="multiple" optionFilterProp="label" placeholder="选择可管理的区域"
                   options={areas.map(area => ({ label: area.name, value: area.id }))} />
-              </Form.Item>
+              </Form.Item>}
             </div>
             <Space>
               <Button type="primary" htmlType="submit" loading={busy}>{editing ? '保存职责与范围' : '创建账号'}</Button>
@@ -170,10 +172,19 @@ export function AccountAdminPage() {
               { title: '显示名称', dataIndex: 'displayName' },
               {
                 title: '职责', dataIndex: 'roles', key: 'roles',
-                render: (roles: Role[]) => roles.map(role => <Tag key={role}>{role}</Tag>),
+                render: (roles: Role[]) => roles.length
+                  ? roles.map(role => <Tag key={role}>{ROLE_LABELS[role]}</Tag>)
+                  : <Typography.Text type="secondary">普通报修用户</Typography.Text>,
               },
               { title: '维修范围', dataIndex: 'scopes', key: 'scopes',
-                render: (scopes: AccountSummary['scopes']) => `${scopes.length} 项` },
+                render: (scopes: AccountSummary['scopes']) => scopes.length
+                  ? scopes.map(scope => `${areas.find(area => area.id === scope.areaId)?.name ?? '已停用区域'} · ${
+                    categories.find(category => category.id === scope.categoryId)?.name ?? '已停用类别'}`).join('；')
+                  : <Typography.Text type="secondary">无</Typography.Text> },
+              { title: '管理区域', dataIndex: 'managedAreas', key: 'managedAreas',
+                render: (ids: string[]) => ids.length
+                  ? ids.map(id => areas.find(area => area.id === id)?.name ?? '已停用区域').join('、')
+                  : <Typography.Text type="secondary">无</Typography.Text> },
               {
                 title: '状态', dataIndex: 'enabled', key: 'enabled',
                 render: (enabled: boolean) => <Tag color={enabled ? 'green' : 'red'}>{enabled ? '有效' : '已停用'}</Tag>,
@@ -193,10 +204,9 @@ export function AccountAdminPage() {
             ]} />
         </Card>
         <Card title="维修策略" className="wide-card">
-          <Typography.Paragraph>统一计入处理中和待验收工单。调低上限不会撤回已有任务。</Typography.Paragraph>
           <Form form={policyForm} layout="vertical" onFinish={savePolicy} disabled={busy} aria-label="维修策略">
-            <Form.Item name="activeTicketLimit" label="维修人员在办数量上限" rules={[
-              { required: true, message: '请输入在办数量上限' },
+            <Form.Item name="activeTicketLimit" label="同时处理工单上限" rules={[
+              { required: true, message: '请输入同时处理工单上限' },
               { type: 'integer', min: 1, message: '上限必须为正整数' },
             ]}>
               <InputNumber />

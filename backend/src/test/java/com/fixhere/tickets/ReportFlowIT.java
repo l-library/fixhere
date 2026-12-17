@@ -203,8 +203,25 @@ class ReportFlowIT {
     }
 
     @Test
+    void reportersCanChooseInitialPriorityButInvalidValuesAreRejected() throws Exception {
+        for (String priority : List.of("LOW", "NORMAL", "HIGH")) {
+            var request = form(HALL);
+            request.put("priority", priority);
+            var created = body(write(TICKETS, "alice", request).andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.priority").value(priority)));
+            assertThat(jdbc.queryForObject("select priority from fixhere.ticket_event where ticket_id = ? and type = 'SUBMITTED'",
+                    String.class, UUID.fromString(created.get("id").stringValue()))).isEqualTo(priority);
+        }
+        var request = form(HALL);
+        request.put("priority", null);
+        write(TICKETS, "alice", request).andExpect(status().isCreated()).andExpect(jsonPath("$.priority").value("NORMAL"));
+        request.put("priority", "URGENT");
+        write(TICKETS, "alice", request).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void submissionRejectsForgedOwnershipAndWorkflowFields() throws Exception {
-        var injected = Map.of("reporterId", account("bob"), "priority", "HIGH", "status", "CLOSED",
+        var injected = Map.of("reporterId", account("bob"), "status", "CLOSED",
                 "assigneeId", account("tech"), "version", 7, "attachmentIds", java.util.Collections.nCopies(6, UUID.randomUUID()));
         for (var field : injected.entrySet()) {
             var request = form(HALL);
@@ -240,9 +257,11 @@ class ReportFlowIT {
 
     private static void assertSummary(JsonNode summary) {
         assertThat(summary.propertyNames()).containsExactlyInAnyOrder("id", "areaId", "categoryId", "status",
-                "priority", "createdAt", "updatedAt", "safeSummary", "areaName", "categoryName", "following");
-        assertThat(summary.get("safeSummary").stringValue()).isEqualTo("照明闪烁");
-        assertThat(summary.toString()).doesNotContain("私人标题", "alice", "小李", "305 门口", "工号1234", "误填", "修好了");
+                "priority", "createdAt", "updatedAt", "title", "description", "locationText", "areaName", "categoryName", "following");
+        assertThat(summary.get("title").stringValue()).contains("私人标题");
+        assertThat(summary.get("description").stringValue()).contains("灯");
+        assertThat(summary.get("locationText").stringValue()).contains("305 门口");
+        assertThat(summary.toString()).doesNotContain("13800000000", "alice", "工号1234", "误填", "修好了");
     }
 
     @Test
@@ -418,7 +437,7 @@ class ReportFlowIT {
                         .param("createdFrom", "2026-01-02T00:00:00Z").param("createdTo", "2026-01-03T00:00:00Z"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.items[0].id").value(high.toString()))
-                .andExpect(jsonPath("$.items[0].title").doesNotExist());
+                .andExpect(jsonPath("$.items[0].title").value("私人标题"));
     }
 
     @Test

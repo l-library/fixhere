@@ -20,7 +20,7 @@ final class ReportDtos {
     record Options(List<Choice> areas, List<Choice> categories) {}
     record Csrf(String headerName, String token) {}
 
-    // Reject unexpected fields (including actor, priority and workflow state).
+    // Reject unexpected fields (including actor and workflow state).
     interface WriteRequest {
         @JsonAnySetter
         default void rejectField(String key, Object value) {
@@ -30,7 +30,7 @@ final class ReportDtos {
 
     record Submission(@NotNull UUID areaId, @NotNull UUID categoryId, @NotBlank @Pattern(regexp = TEXT) @Size(max = 100) String title,
                       @NotBlank @Pattern(regexp = TEXT) @Size(max = 5000) String originalDescription, @NotBlank @Pattern(regexp = TEXT) @Size(max = 5000) String description,
-                      @NotBlank @Pattern(regexp = TEXT) @Size(max = 300) String locationText, @Size(max = 5) List<@NotNull UUID> attachmentIds)
+                      @NotBlank @Pattern(regexp = TEXT) @Size(max = 300) String locationText, TicketPriority priority, @Size(max = 5) List<@NotNull UUID> attachmentIds)
             implements WriteRequest {}
     record AssistanceRequest(@NotNull UUID areaId, @NotBlank @Pattern(regexp = TEXT) @Size(max = 5000) String originalDescription,
                              @Pattern(regexp = TEXT) @Size(max = 300) String locationText) implements WriteRequest {}
@@ -40,17 +40,18 @@ final class ReportDtos {
     record TicketListItem(UUID id, String title, UUID areaId, UUID categoryId, TicketStatus status,
                           TicketPriority priority, UUID assigneeId, long version, Instant createdAt, Instant updatedAt,
                           String areaName, String categoryName) {}
-    record Result(UUID id, UUID ticketId, UUID submittedById, String description, Instant createdAt, List<UUID> attachmentIds) {}
-    record TicketDetail(UUID id, UUID reporterId, UUID areaId, UUID categoryId, String title,
+    record Result(UUID id, UUID ticketId, UUID submittedById, String submittedByName, String description,
+                  Instant createdAt, List<UUID> attachmentIds) {}
+    record TicketDetail(UUID id, UUID reporterId, String reporterName, UUID areaId, UUID categoryId, String title,
                         String originalDescription, String description, String locationText,
-                        TicketStatus status, TicketPriority priority, UUID assigneeId, UUID pendingRepairResultId,
-                        long version, Instant createdAt, Instant updatedAt, List<UUID> attachmentIds,
+                        TicketStatus status, TicketPriority priority, UUID assigneeId, String assigneeName,
+                        UUID pendingRepairResultId, long version, Instant createdAt, Instant updatedAt, List<UUID> attachmentIds,
                         Result pendingRepairResult, String areaName, String categoryName, boolean canComment) {}
-    record Comment(UUID id, UUID ticketId, UUID authorId, String content, Instant createdAt,
+    record Comment(UUID id, UUID ticketId, UUID authorId, String authorName, String content, Instant createdAt,
                    List<UUID> attachmentIds, boolean mine) {}
-    // Separate projection: follows and AI matches never reveal user text, identities or attachments.
+    // Public fault information; never include account identities, original input, conversation or attachments.
     record Summary(UUID id, UUID areaId, UUID categoryId, TicketStatus status, TicketPriority priority,
-                   Instant createdAt, Instant updatedAt, String safeSummary, String areaName,
+                   Instant createdAt, Instant updatedAt, String title, String description, String locationText, String areaName,
                    String categoryName, boolean following) {}
     record Match(Summary ticket, String reason) {}
     record Assistance(boolean available, Draft draft, String locationHint, List<Match> matches,

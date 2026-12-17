@@ -17,6 +17,6 @@ describe('当前地图读取', () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('invalid'))
       .mockResolvedValueOnce(new Response('', { status: 403 }));
     await expect(currentMap()).rejects.toThrow();
-    await expect(currentMap()).rejects.toThrow('HTTP 403');
+    await expect(currentMap()).rejects.toThrow('没有权限执行此操作，请确认账号职责。');
   });
 });

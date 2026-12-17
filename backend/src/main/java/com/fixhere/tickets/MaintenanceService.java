@@ -228,9 +228,12 @@ class MaintenanceService {
         int offset = TicketLists.offset(page, size);
         long count = entities.createQuery("select count(r) from RepairResult r where r.ticketId=:id", Long.class)
                 .setParameter("id", id).getSingleResult();
-        var items = entities.createQuery("select r from RepairResult r where r.ticketId=:id order by r.createdAt, r.id", RepairResult.class)
-                .setParameter("id", id).setFirstResult(offset).setMaxResults(size).getResultList().stream()
-                .map(r -> new Result(r.getId(), r.getTicketId(), r.getSubmittedById(), r.getDescription(), r.getCreatedAt(),
+        var rows = entities.createQuery("select r from RepairResult r where r.ticketId=:id order by r.createdAt, r.id", RepairResult.class)
+                .setParameter("id", id).setFirstResult(offset).setMaxResults(size).getResultList();
+        var names = views.displayNames(rows.stream().map(RepairResult::getSubmittedById).toList());
+        var items = rows.stream()
+                .map(r -> new Result(r.getId(), r.getTicketId(), r.getSubmittedById(),
+                        TicketViews.nameOf(names, r.getSubmittedById()), r.getDescription(), r.getCreatedAt(),
                         attachments.forOwner(REPAIR_RESULT, r.getId()))).toList();
         return ReportPage.of(items, page, size, count);
     }
@@ -255,8 +258,16 @@ class MaintenanceService {
         int offset = TicketLists.offset(page, size);
         long count = entities.createQuery("select count(e) from TicketEvent e where e.ticketId=:id", Long.class)
                 .setParameter("id", id).getSingleResult();
-        var items = entities.createQuery("select e from TicketEvent e where e.ticketId=:id order by e.occurredAt, e.id", TicketEvent.class)
-                .setParameter("id", id).setFirstResult(offset).setMaxResults(size).getResultList().stream().map(Event::of).toList();
+        var rows = entities.createQuery("select e from TicketEvent e where e.ticketId=:id order by e.occurredAt, e.id", TicketEvent.class)
+                .setParameter("id", id).setFirstResult(offset).setMaxResults(size).getResultList();
+        var people = new ArrayList<UUID>();
+        rows.forEach(event -> {
+            people.add(event.getActorId());
+            people.add(event.getAssigneeId());
+            people.add(event.getPreviousAssigneeId());
+        });
+        var names = views.displayNames(people);
+        var items = rows.stream().map(event -> Event.of(event, names)).toList();
         return ReportPage.of(items, page, size, count);
     }
 

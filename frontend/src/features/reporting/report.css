@@ -75,10 +75,8 @@
   color: #454f71;
   font-size: 14px;
 }
-.assistant-image { display: block; width: 100%; height: auto; mask-image: linear-gradient(black 80%, transparent); }
 .assistant-body { padding: 22px 24px; }
-.assistant-image + .assistant-body { padding-top: 5px; }
-.report-assistant h2, .report-tips h2 {
+.report-assistant h2 {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -100,7 +98,6 @@
 }
 .report-assistant .assist-trigger:not(:disabled):hover { background: #604fe1; color: #fff; border-color: #604fe1; }
 .report-assistant small { color: #65668a; font-size: 12px; display: block; margin-top: 12px; }
-.ai-privacy .anticon { margin-right: 5px; }
 .assistant-feedback { color: #583eb7; }
 .assistant-draft, .report-match { margin-top: 12px; padding: 15px; background: white; border-radius: 12px; }
 .assistant-draft h3, .report-match p { margin-top: 0; }
@@ -113,12 +110,6 @@
 .report-match time { display: block; margin: 6px 0 8px; }
 .report-match .ant-btn { width: 100%; }
 .report-assistant .ant-btn-link { margin-top: 6px; }
-.report-tips { padding: 25px 24px; }
-.report-tips h2 .anticon { color: var(--brand); }
-.report-tips ul { display: grid; gap: 16px; list-style: none; padding: 0; margin: 18px 0 0; font-size: 14px; color: #53617b; }
-.report-tips li { display: flex; align-items: flex-start; gap: 9px; }
-.report-tips li .anticon { margin-top: 4px; color: #5479ea; font-size: 15px; }
-.report-tips li .anticon-warning { color: #d78913; }
 
 .report-status { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; background: #eef1f6; color: #55637a; border-radius: 20px; padding: 4px 10px; font-size: 13px; font-weight: 500; }
 .report-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
@@ -134,7 +125,7 @@
 
 @media (max-width: 1020px) {
   .report-workspace { gap: 18px; }
-  .report-editor, .report-tips, .assistant-body { padding: 20px; }
+  .report-editor, .assistant-body { padding: 20px; }
   .category-choices { gap: 8px; }
   .category-choice { font-size: 13px; }
   .report-progress > div span { width: 14px; }
@@ -146,8 +137,6 @@
   .report-description textarea { min-height: 96px; height: 96px; }
   .report-submit { padding-top: 15px; }
   .report-side { gap: 18px; }
-  .report-tips { padding-block: 19px; }
-  .report-tips ul { margin-top: 14px; gap: 10px; }
   .assistant-body { padding-bottom: 18px; }
 }
 @media (max-width: 840px) {
@@ -162,19 +151,10 @@
     border-radius: 16px;
   }
   .report-editor, .report-side { display: contents; }
-  .report-title-field, .report-photos, .form-end { order: 1; }
-  .report-tips { order: 2; border: 0; box-shadow: none; padding: 8px 0; }
-  .assistant-image {
-    float: right;
-    width: 96px;
-    height: 84px;
-    margin: 8px 8px 0;
-    object-fit: cover;
-    mask-image: radial-gradient(ellipse closest-side, black 76%, transparent);
-  }
+  .report-title-field, .report-priority-field, .report-photos, .form-end { order: 1; }
   .report-assistant { border-radius: 14px; }
-  .assistant-body, .assistant-image + .assistant-body { padding: 17px; }
-  .report-assistant h2, .report-tips h2 { font-size: 17px; }
+  .assistant-body { padding: 17px; }
+  .report-assistant h2 { font-size: 17px; }
   .report-assistant p { margin: 6px 0 12px; }
   .report-assistant small { margin-top: 9px; }
   .report-assistant .assist-trigger { clear: right; display: flex; }
@@ -190,17 +170,29 @@
   .report-submit .ant-btn { min-width: 136px; }
   .report-progress { flex-direction: column-reverse; gap: 4px; align-items: start; }
 }
-@media (max-width: 359px) {
-  .assistant-image { display: none; }
-}
 @media (prefers-reduced-motion: reduce) {
   .report-workspace *, .site-header * { transition: none !important; }
 }
 
-.description-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.description-heading button { color: var(--brand); font-size: 13px; padding: 0; border: 0; background: transparent; cursor: pointer; }
-.description-heading button:hover { text-decoration: underline; }
 .report-priority { font-weight: 500; font-size: 13px; white-space: nowrap; color: var(--muted); }
 .report-priority[data-priority=HIGH] { color: #b54716; }
 .follow-action { display: grid; gap: 8px; text-align: center; }
 .follow-action [role=alert] { color: #a33429; max-width: 15em; font-size: 13px; margin: 0; }
+
+.report-map { margin-bottom: 20px; }
+.report-map-heading, .report-map-controls { display: flex; align-items: center; gap: 8px; }
+.report-map-heading { justify-content: space-between; flex-wrap: wrap; margin-bottom: 10px; }
+.report-map h2 { font-size: 16px; margin: 0; }
+.report-map-controls output { min-width: 3.5em; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+.report-map-viewport { position: relative; overflow: auto; max-height: 420px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: #f5f7fb; }
+.report-map-image { position: relative; }
+.report-map-image > img { display: block; width: 100%; height: auto; user-select: none; }
+.report-map-image > button { display: grid; place-items: center; position: absolute; transform: translate(-50%, -50%); width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
+.report-map-image > button::before { content: ""; width: 12px; height: 12px; border: 2px solid #fff; border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 1px #2444b8; }
+.report-map-image > button[aria-pressed=true]::before { width: 16px; height: 16px; background: #d95612; box-shadow: 0 0 0 2px #983d0e; }
+.report-map-image > button:hover::before { box-shadow: 0 0 0 3px #335ef540; }
+.report-map-state { display: flex; gap: 8px; flex-wrap: wrap; font-size: 13px; margin-bottom: 12px; }
+.assistant-body > label { display: block; margin-top: 14px; }
+.assistant-body > textarea, .assistant-body > select { width: 100%; padding: 10px; margin: 6px 0 10px; border: 1px solid #c2cde3; border-radius: 8px; background: white; resize: vertical; }
+.public-fault-description, .public-fault-location { margin: 0 20px 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.public-fault-location { color: var(--muted); font-size: 13px; }

@@ -79,8 +79,12 @@ class MaintenanceIT {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(4));
         jdbc.update("delete from fixhere.account_role where account_id=?", technician.getAccountId());
         jdbc.update("delete from fixhere.repair_scope where account_id=?", technician.getAccountId());
-        getTicket(id, technician).andExpect(status().isOk());
-        read(path(id, "repair-results"), technician).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        getTicket(id, technician).andExpect(status().isOk())
+                .andExpect(jsonPath("$.reporterName").value(displayName(reporter)))
+                .andExpect(jsonPath("$.areaName").value("测试区域"))
+                .andExpect(jsonPath("$.categoryName").value("测试类别"));
+        read(path(id, "repair-results"), technician).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.items[0].submittedByName").value(displayName(technician)));
         mutate(post(path(id, "comments")), technician, Map.of("content", "历史查看不授予写权限")).andExpect(status().isForbidden());
         String result2 = repair(id, second, 4, "复检电路，更换驱动器");
         acceptance(id, reporter, result1, "ACCEPT", "", 5).andExpect(status().isConflict());
@@ -88,14 +92,18 @@ class MaintenanceIT {
         acceptance(id, manager, result2, "ACCEPT", "现场复检照明稳定", 5).andExpect(status().isOk())
                 .andExpect(jsonPath("$.version").value(6)).andExpect(jsonPath("$.status").value("CLOSED"));
         getTicket(id, reporter).andExpect(status().isOk()).andExpect(jsonPath("$.pendingRepairResultId").isEmpty())
-                .andExpect(jsonPath("$.description").value("照明持续闪烁"));
+                .andExpect(jsonPath("$.description").value("照明持续闪烁"))
+                .andExpect(jsonPath("$.assigneeName").value(displayName(second)));
         read(path(id, "repair-results") + "?size=1&page=1", technician).andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalElements").value(2)).andExpect(jsonPath("$.items[0].id").value(result2));
+                .andExpect(jsonPath("$.totalElements").value(2)).andExpect(jsonPath("$.items[0].id").value(result2))
+                .andExpect(jsonPath("$.items[0].submittedByName").value(displayName(second)));
         read(path(id, "events"), technician).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(7))
+                .andExpect(jsonPath("$.items[0].actorName").value(displayName(reporter)))
+                .andExpect(jsonPath("$.items[1].assigneeName").value(displayName(technician)))
                 .andExpect(jsonPath("$.items[2].repairResultId").value(result1)).andExpect(jsonPath("$.items[6].type").value("ACCEPTED"));
         read("/api/v1/tickets/mine", reporter).andExpect(status().isOk()).andExpect(jsonPath("$.items[0].status").value("CLOSED"));
         read("/api/v1/ticket-summaries/" + id, outsider).andExpect(status().isOk())
-                .andExpect(jsonPath("$.reporterId").doesNotExist()).andExpect(jsonPath("$.description").doesNotExist());
+                .andExpect(jsonPath("$.reporterId").doesNotExist()).andExpect(jsonPath("$.description").value("照明持续闪烁"));
         for (var actor : List.of(system, outsider)) {
             getTicket(id, actor).andExpect(status().isNotFound());
             read(path(id, "events"), actor).andExpect(status().isNotFound());
@@ -112,6 +120,7 @@ class MaintenanceIT {
         String result1 = repairWithAttachments(id, technician, 1, "首轮带图修复", List.of(secondFile, first));
         var ordered = List.of(first, secondFile).stream().map(UUID::toString).sorted().toList();
         getTicket(id, reporter).andExpect(status().isOk())
+                .andExpect(jsonPath("$.pendingRepairResult.submittedByName").value(displayName(technician)))
                 .andExpect(jsonPath("$.pendingRepairResult.attachmentIds.length()").value(2))
                 .andExpect(jsonPath("$.pendingRepairResult.attachmentIds[0]").value(ordered.get(0)))
                 .andExpect(jsonPath("$.pendingRepairResult.attachmentIds[1]").value(ordered.get(1)));
@@ -485,9 +494,12 @@ class MaintenanceIT {
     private UUID category() { UUID id = UUID.randomUUID(); jdbc.update("insert into fixhere.repair_category(id,name,created_at,updated_at) values (?,'测试类别',now(),now())", id); return id; }
     private AccountPrincipal account(String... roles) {
         UUID id = UUID.randomUUID(); String name = "workflow_" + id;
-        jdbc.update("insert into fixhere.account(id,username,display_name,password_hash,created_at,updated_at) values (?,?,'隔离测试','unused',now(),now())", id, name);
+        jdbc.update("insert into fixhere.account(id,username,display_name,password_hash,created_at,updated_at) values (?,?,?, 'unused',now(),now())", id, name, "测试用户-" + id.toString().substring(0, 8));
         for (String role : roles) jdbc.update("insert into fixhere.account_role values (?,?)", id, role);
         return new AccountPrincipal(id, name, "unused", List.of());
+    }
+    private static String displayName(AccountPrincipal actor) {
+        return "测试用户-" + actor.getAccountId().toString().substring(0, 8);
     }
     private void scope(AccountPrincipal actor, UUID areaId, UUID categoryId) { jdbc.update("insert into fixhere.repair_scope values (?,?,?)", actor.getAccountId(), areaId, categoryId); }
     private void attachment(UUID fileId, UUID ticketId, String kind, UUID ownerId, AccountPrincipal uploader, Instant at) {
