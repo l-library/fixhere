@@ -88,8 +88,10 @@ export function ReportList({ view }: { view: keyof typeof views }) {
                       ) : !mine && 'following' in item && (
                         <div className="summary-row">
                           <Link className="record-row" state={{ following }} to={`/reports/summaries/${item.id}?${query(page)}`}>
-                            <RecordRow item={item} label={item.safeSummary?.trim()} />
+                            <RecordRow item={item} label={item.title} />
                           </Link>
+                          <p className="public-fault-location"><EnvironmentOutlined aria-hidden />{item.locationText}</p>
+                          <p className="public-fault-description">{item.description}</p>
                           <FollowButton ticket={item} onUnfollow={() => {
                             if (!following) return;
                             if (data.items.length === 1 && page > 0) setParams(query(page - 1));
@@ -122,7 +124,7 @@ export function SummaryDetail() {
   return (
     <>
       <div className="page-heading record-heading">
-        <h1>工单摘要</h1>
+        <h1>故障详情</h1>
         <Link to={`/reports/${state?.following ? 'following' : 'summaries'}${search}`}><ArrowLeftOutlined aria-hidden /> 返回列表</Link>
       </div>
       <Load key={id} load={signal => reports.summary(id!, signal)}>
@@ -130,11 +132,13 @@ export function SummaryDetail() {
           <article className="report-panel record-overview summary-overview">
             <div>
               <span className="record-icon" aria-hidden="true"><CategoryIcon name={item.categoryName} /></span>
-              <h2>{item.areaName} · {item.categoryName}</h2>
+              <h2>{item.title}</h2>
               <Status value={item.status} />
             </div>
             <dl>
-              {item.safeSummary?.trim() && <><dt>故障摘要</dt><dd>{item.safeSummary}</dd></>}
+              <dt>维修类别</dt><dd>{item.categoryName}</dd>
+              <dt>故障地点</dt><dd>{item.areaName} · {item.locationText}</dd>
+              <dt>故障描述</dt><dd>{item.description}</dd>
               <dt>处理顺序</dt><dd><PriorityLabel value={item.priority} /></dd>
               <dt>提交时间</dt><dd><SubmittedAt value={item.createdAt} /></dd>
               <dt>最近更新</dt><dd><SubmittedAt value={item.updatedAt} /></dd>

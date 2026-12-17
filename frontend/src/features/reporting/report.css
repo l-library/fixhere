@@ -151,7 +151,7 @@
     border-radius: 16px;
   }
   .report-editor, .report-side { display: contents; }
-  .report-title-field, .report-photos, .form-end { order: 1; }
+  .report-title-field, .report-priority-field, .report-photos, .form-end { order: 1; }
   .report-assistant { border-radius: 14px; }
   .assistant-body { padding: 17px; }
   .report-assistant h2 { font-size: 17px; }
@@ -174,10 +174,25 @@
   .report-workspace *, .site-header * { transition: none !important; }
 }
 
-.description-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.description-heading button { color: var(--brand); font-size: 13px; padding: 0; border: 0; background: transparent; cursor: pointer; }
-.description-heading button:hover { text-decoration: underline; }
 .report-priority { font-weight: 500; font-size: 13px; white-space: nowrap; color: var(--muted); }
 .report-priority[data-priority=HIGH] { color: #b54716; }
 .follow-action { display: grid; gap: 8px; text-align: center; }
 .follow-action [role=alert] { color: #a33429; max-width: 15em; font-size: 13px; margin: 0; }
+
+.report-map { margin-bottom: 20px; }
+.report-map-heading, .report-map-controls { display: flex; align-items: center; gap: 8px; }
+.report-map-heading { justify-content: space-between; flex-wrap: wrap; margin-bottom: 10px; }
+.report-map h2 { font-size: 16px; margin: 0; }
+.report-map-controls output { min-width: 3.5em; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+.report-map-viewport { position: relative; overflow: auto; max-height: 420px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: #f5f7fb; }
+.report-map-image { position: relative; }
+.report-map-image > img { display: block; width: 100%; height: auto; user-select: none; }
+.report-map-image > button { display: grid; place-items: center; position: absolute; transform: translate(-50%, -50%); width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
+.report-map-image > button::before { content: ""; width: 12px; height: 12px; border: 2px solid #fff; border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 1px #2444b8; }
+.report-map-image > button[aria-pressed=true]::before { width: 16px; height: 16px; background: #d95612; box-shadow: 0 0 0 2px #983d0e; }
+.report-map-image > button:hover::before { box-shadow: 0 0 0 3px #335ef540; }
+.report-map-state { display: flex; gap: 8px; flex-wrap: wrap; font-size: 13px; margin-bottom: 12px; }
+.assistant-body > label { display: block; margin-top: 14px; }
+.assistant-body > textarea, .assistant-body > select { width: 100%; padding: 10px; margin: 6px 0 10px; border: 1px solid #c2cde3; border-radius: 8px; background: white; resize: vertical; }
+.public-fault-description, .public-fault-location { margin: 0 20px 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.public-fault-location { color: var(--muted); font-size: 13px; }

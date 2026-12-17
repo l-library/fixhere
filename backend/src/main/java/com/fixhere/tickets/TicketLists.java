@@ -1,6 +1,7 @@
 package com.fixhere.tickets;
 
 import static com.fixhere.tickets.ReportDtos.*;
+import static com.fixhere.ai.ReportAssistant.redact;
 import static com.fixhere.tickets.ReportFailure.invalid;
 
 import com.fixhere.tickets.ReportDirectory.Reporter;
@@ -49,12 +50,12 @@ class TicketLists {
     }
 
     ReportPage<Summary> summaries(Reporter viewer, MultiValueMap<String, String> query) {
-        return page(viewer, query, "summaries", COLUMNS + ", t.description, f.ticket_id is not null as following", (rs, row) -> {
+        return page(viewer, query, "summaries", COLUMNS + ", t.title, t.description, t.location_text, f.ticket_id is not null as following", (rs, row) -> {
             UUID area = rs.getObject("area_id", UUID.class), category = rs.getObject("category_id", UUID.class);
             return new Summary(rs.getObject("id", UUID.class), area, category,
                     TicketStatus.valueOf(rs.getString("status")), TicketPriority.valueOf(rs.getString("priority")),
                     rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("updated_at").toInstant(),
-                    SafeTicketSummary.from(rs.getString("description")), viewer.areaName(area),
+                    redact(rs.getString("title")), redact(rs.getString("description")), redact(rs.getString("location_text")), viewer.areaName(area),
                     viewer.categoryName(category), rs.getBoolean("following"));
         });
     }
@@ -72,7 +73,7 @@ class TicketLists {
         values.put("viewer", viewer.accountId());
         var from = new StringBuilder(" from fixhere.ticket t");
         if (summaries) {
-            // A logged-in account may see the safe projection only. The join never grants detail access.
+            // A logged-in account may see the public fault projection only. The join never grants detail access.
             String join = switch (query.getFirst("following") == null ? "false" : query.getFirst("following")) {
                 case "true" -> " join ";
                 case "false" -> " left join ";

@@ -19,7 +19,7 @@ test('a reporter reviews AI suggestions, submits and tracks a repair request', a
   const similar = {
     id: 'similar', areaId: 'library', areaName: '图书馆', categoryId: '0', categoryName: '公共照明', priority: 'NORMAL',
     status: 'IN_PROGRESS', createdAt: '2026-12-14T01:15:00Z', updatedAt: '2026-12-14T01:30:00Z',
-    safeSummary: '照明闪烁', following: false,
+    title: '照明闪烁', description: '二楼靠窗灯管持续闪烁', locationText: '二楼靠窗第二盏灯', following: false,
   };
   const items = [
     { id: 'tap', areaId: 'canteen', areaName: '食堂', categoryId: '1', categoryName: '给排水', title: '一楼洗手池水龙头漏水',
@@ -36,18 +36,22 @@ test('a reporter reviews AI suggestions, submits and tracks a repair request', a
     const request = route.request();
     const path = new URL(request.url()).pathname.slice('/api/v1'.length);
     switch (request.method() + path) {
+      case 'GET/map': return route.fulfill({ status: 204 });
+      case 'GET/markers': return route.fulfill({ json: [] });
       case 'GET/reminders': return route.fulfill({ json: { items: [], page: 0, size: 1, totalPages: 0, totalElements: 0 } });
       case 'GET/auth/me': return route.fulfill({ json: {
         id: 'user', username: 'demo', displayName: '演示账号', roles: [], repairScopes: [], managedAreaIds: [],
       } });
       case 'GET/reports/options': return route.fulfill({ json: { areas, categories } });
       case 'GET/reports/csrf': return route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', token: 'fixture' } });
-      case 'POST/reports/assistance': return route.fulfill({ json: {
+      case 'POST/reports/assistance':
+        expect(request.postDataJSON()).toEqual({ areaId: 'library', originalDescription, locationText: '' });
+        return route.fulfill({ json: {
         available: true, matchingAvailable: true, draft, locationHint: null,
         matches: [{ ticket: similar, reason: '地点和故障现象相近，请核对是否为同一处故障。' }],
       } });
       case 'POST/tickets':
-        expect(request.postDataJSON()).toEqual({ areaId: 'library', originalDescription, description: originalDescription, ...draft });
+        expect(request.postDataJSON()).toEqual({ areaId: 'library', originalDescription, description: originalDescription, priority: 'NORMAL', ...draft });
         return route.fulfill({ status: 201, json: ticket });
       case 'GET/tickets/new': return route.fulfill({ json: ticket });
       case 'GET/tickets/new/comments': return route.fulfill({ json: { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 } });
@@ -61,22 +65,28 @@ test('a reporter reviews AI suggestions, submits and tracks a repair request', a
   };
 
   await page.goto('/reports');
-  await page.getByRole('combobox', { name: '所在区域' }).selectOption({ label: '图书馆' });
-  await page.getByLabel('具体位置').fill('二楼东区阅览室');
-  await page.getByRole('radio', { name: '公共照明' }).check();
-  await page.getByLabel('故障描述').fill(originalDescription);
-  await expect(page.getByText('必填项 4 / 5')).toBeVisible();
+  await expect(page.getByText('必填项 0 / 5')).toBeVisible();
+  await expect(page.getByRole('button', { name: '单独修改描述' })).toHaveCount(0);
+  await expect(page.getByLabel('修改后的描述')).toHaveCount(0);
   await capture('form');
 
-  await page.getByRole('button', { name: 'AI 帮我整理' }).click();
+  await page.getByRole('button', { name: '开始描述' }).click();
+  await page.getByLabel('故障所在区域', { exact: true }).selectOption('library');
+  await page.getByLabel('告诉 AI 你遇到的问题').fill(originalDescription);
+  await page.getByRole('button', { name: '整理并查找相似报修' }).click();
   await expect(page.getByRole('heading', { name: '可能是同一处故障' })).toBeVisible();
   await expect(page.getByText('照明闪烁', { exact: true })).toBeVisible();
   await expect(page.getByText('处理中', { exact: true })).toBeVisible();
   await expect(page.getByLabel('工单标题')).toHaveValue('');
+  await expect(page.getByLabel('故障描述', { exact: true })).toHaveValue('');
+  await expect(page.getByRole('combobox', { name: /^所在区域/ })).toHaveValue('');
   await capture('ai');
   await page.getByRole('button', { name: '采用草稿' }).click();
   await expect(page.getByLabel('工单标题')).toHaveValue(draft.title);
   await expect(page.getByLabel('故障描述')).toHaveValue(originalDescription);
+  await expect(page.getByRole('combobox', { name: /^所在区域/ })).toHaveValue('library');
+  await expect(page.getByLabel('具体位置')).toHaveValue(draft.locationText);
+  await expect(page.getByRole('radio', { name: '公共照明' })).toBeChecked();
   await page.getByRole('button', { name: '提交报修' }).click();
   await expect(page.getByRole('article')).toContainText('待领取');
   await expect(page.getByLabel('补充说明')).toBeVisible();
@@ -106,6 +116,8 @@ test('a reporter previews, retries and downloads ticket and comment photos on mo
     const request = route.request();
     const path = new URL(request.url()).pathname.slice('/api/v1'.length);
     switch (request.method() + path) {
+      case 'GET/map': return route.fulfill({ status: 204 });
+      case 'GET/markers': return route.fulfill({ json: [] });
       case 'GET/reminders': return route.fulfill({ json: { items: [], page: 0, size: 1, totalPages: 0, totalElements: 0 } });
       case 'GET/auth/me': return route.fulfill({ json: {
         id: 'user', username: 'demo', displayName: '演示账号', roles: [], repairScopes: [], managedAreaIds: [],

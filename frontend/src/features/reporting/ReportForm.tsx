@@ -6,10 +6,11 @@ import { Button } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import { reports } from './api';
 import { PhotoPicker, useReportPhotos } from './ReportPhotos';
-import { CategoryIcon, errorMessage, FollowButton, Status, SubmittedAt } from './shared';
+import { ReportMap } from './ReportMap';
+import { CategoryIcon, errorMessage, FollowButton, priorityLabels, Status, SubmittedAt } from './shared';
 import type { Options, ReportInput, Suggestion } from './types';
 
-const emptyForm: Omit<ReportInput, 'description' | 'attachmentIds'> = { areaId: '', categoryId: '', originalDescription: '', locationText: '', title: '' };
+const emptyForm: Omit<ReportInput, 'originalDescription' | 'attachmentIds'> = { areaId: '', categoryId: '', description: '', locationText: '', title: '', priority: 'NORMAL' };
 
 function Match({ match }: { match: Suggestion['matches'][number] }) {
   const { ticket, reason } = match;
@@ -20,7 +21,7 @@ function Match({ match }: { match: Suggestion['matches'][number] }) {
         <Status value={ticket.status} />
       </div>
       <SubmittedAt value={ticket.createdAt} />
-      {ticket.safeSummary?.trim() && <p>{ticket.safeSummary}</p>}
+      <h4>{ticket.title}</h4><p>{ticket.locationText}</p><p>{ticket.description}</p>
       <p>{reason}</p>
       <FollowButton ticket={ticket} match />
     </div>
@@ -30,14 +31,14 @@ function Match({ match }: { match: Suggestion['matches'][number] }) {
 export default function ReportForm({ options }: { options: Options }) {
   const navigate = useNavigate();
   const [form, setForm] = useState(emptyForm);
-  const [editedDescription, setEditedDescription] = useState<string | null>(null);
-  const description = editedDescription ?? form.originalDescription;
+  const [adoptedOriginal, setAdoptedOriginal] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
   const photos = useReportPhotos();
   const [error, setError] = useState('');
   const [advice, setAdvice] = useState<Suggestion | 'pending' | 'offline' | 'applied'>();
-  const areaField = useRef<HTMLSelectElement>(null);
-  const descriptionField = useRef<HTMLTextAreaElement>(null);
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [assistantInput, setAssistantInput] = useState({ areaId: '', originalDescription: '', locationText: '' });
+  const [assistantError, setAssistantError] = useState('');
   const locationField = useRef<HTMLInputElement>(null);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
@@ -54,17 +55,16 @@ export default function ReportForm({ options }: { options: Options }) {
   }
 
   async function assist() {
-    if (!form.areaId || !form.originalDescription.trim()) {
-      const first = !form.areaId ? areaField.current : descriptionField.current;
-      first?.focus();
-      first?.reportValidity();
+    if (!assistantInput.areaId || !assistantInput.originalDescription.trim()) {
+      setAssistantError('请选择区域并描述遇到的问题。');
       return;
     }
+    setAssistantError('');
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
     setAdvice('pending');
-    const { areaId, originalDescription, locationText } = form;
+    const { areaId, originalDescription, locationText } = assistantInput;
     try {
       const result = await reports.assist({ areaId, originalDescription, locationText }, controller.signal);
       if (!controller.signal.aborted) setAdvice(result.available && Array.isArray(result.matches) ? result : 'offline');
@@ -76,7 +76,7 @@ export default function ReportForm({ options }: { options: Options }) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting) return;
-    if (!form.title.trim() || !description.trim() || !form.originalDescription.trim() || !form.locationText.trim()) {
+    if (!form.title.trim() || !form.description.trim() || !form.locationText.trim()) {
       setError('标题、故障描述和具体位置都需要填写。');
       return;
     }
@@ -91,7 +91,7 @@ export default function ReportForm({ options }: { options: Options }) {
         setSubmitting(false);
         return;
       }
-      const ticket = await reports.create({ ...form, description, ...(attachmentIds.length ? { attachmentIds } : {}) });
+      const ticket = await reports.create({ ...form, originalDescription: adoptedOriginal ?? form.description, ...(attachmentIds.length ? { attachmentIds } : {}) });
       // A newer page or form owns navigation once this one has been unmounted.
       if (!submittedForm.isConnected) return;
       navigate(`/reports/mine/${ticket.id}`, { state: { submitted: true } });
@@ -112,26 +112,30 @@ export default function ReportForm({ options }: { options: Options }) {
   function applyDraft() {
     if (!draft) return;
     edit({
+      areaId: assistantInput.areaId,
+      description: assistantInput.originalDescription,
       title: draft.title?.trim() || form.title,
       categoryId: category?.id ?? form.categoryId,
       locationText: draft.locationText?.trim() || form.locationText,
     });
+    setAdoptedOriginal(assistantInput.originalDescription);
     setAdvice('applied');
     locationField.current?.focus();
   }
 
-  const completed = [form.areaId, form.locationText, form.categoryId, form.title, description.trim() && form.originalDescription]
+  const completed = [form.areaId, form.locationText, form.categoryId, form.title, form.description]
     .filter(value => value.trim()).length;
 
   return (
     <form className="report-workspace" onSubmit={submit}>
       <div className="report-panel report-editor">
+        <ReportMap areas={options.areas} selected={form.areaId} disabled={submitting} onSelect={id => edit({ areaId: id })} />
         <div className="report-location">
           <label>
             <span className="input-label required">所在区域</span>
             <span className="report-select with-pin">
               <EnvironmentOutlined aria-hidden="true" />
-              <select required ref={areaField} disabled={submitting} value={form.areaId} onChange={e => edit({ areaId: e.target.value })}>
+              <select required disabled={submitting} value={form.areaId} onChange={e => edit({ areaId: e.target.value })}>
                 <option value="">请选择区域</option>
                 {options.areas.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
               </select>
@@ -174,43 +178,28 @@ export default function ReportForm({ options }: { options: Options }) {
         )}
 
         <div>
-          <div className="description-heading">
-            <label className="input-label required" htmlFor="report-description">故障描述</label>
-            <button type="button" disabled={submitting} aria-expanded={editedDescription !== null}
-              onClick={() => {
-                edit({});
-                setEditedDescription(editedDescription === null ? form.originalDescription : null);
-              }}>
-              {editedDescription === null ? '单独修改描述' : '恢复使用原文'}
-            </button>
-          </div>
+          <label className="input-label required" htmlFor="report-description">故障描述</label>
           <div className="report-description">
-            <textarea id="report-description" ref={descriptionField} disabled={submitting} required
-              maxLength={5000} rows={3} value={form.originalDescription}
+            <textarea id="report-description" disabled={submitting} required
+              maxLength={5000} rows={3} value={form.description}
               placeholder="请描述故障现象。比如，靠窗的两盏灯从昨天开始一直闪烁。"
-              onChange={e => edit({ originalDescription: e.target.value })} />
-            <span aria-hidden="true">{form.originalDescription.length} / 5000</span>
+              onChange={e => edit({ description: e.target.value })} />
+            <span aria-hidden="true">{form.description.length} / 5000</span>
           </div>
         </div>
-
-        {editedDescription !== null && (
-          <div>
-            <label className="input-label required" htmlFor="final-description">修改后的描述</label>
-            <div className="report-description">
-              <textarea id="final-description" required rows={3} maxLength={5000} disabled={submitting}
-                value={editedDescription} onChange={e => {
-                  edit({});
-                  setEditedDescription(e.target.value);
-                }} />
-              <span aria-hidden="true">{editedDescription.length} / 5000</span>
-            </div>
-          </div>
-        )}
 
         <label className="report-title-field">
           <span className="input-label required">工单标题</span>
           <input required maxLength={100} disabled={submitting} value={form.title} placeholder="用一句话概括故障，或使用 AI 生成"
             onChange={e => edit({ title: e.target.value })} />
+        </label>
+
+        <label className="report-priority-field">
+          <span className="input-label">优先级</span>
+          <span className="report-select"><select aria-label="优先级" disabled={submitting} value={form.priority}
+            onChange={e => edit({ priority: e.target.value as ReportInput['priority'] })}>
+            {Object.entries(priorityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select><DownOutlined aria-hidden="true" /></span>
         </label>
 
         <PhotoPicker selection={photos} disabled={submitting} />
@@ -233,7 +222,25 @@ export default function ReportForm({ options }: { options: Options }) {
         <aside className="report-assistant" aria-labelledby="ai-heading">
           <div className="assistant-body">
             <h2 id="ai-heading"><img alt="" src={sparkles} width="21" height="21" />AI 帮我整理</h2>
-            {!result && <p>写好故障描述后，可以帮你补全标题和地点，并查找相似报修。</p>}
+            {!assistantOpen ? <Button block onClick={() => {
+              setAssistantOpen(true);
+              setAssistantInput(input => ({ ...input, areaId: input.areaId || form.areaId }));
+            }}>开始描述</Button> : <>
+              <label className="input-label" htmlFor="assistant-area">故障所在区域</label>
+              <select id="assistant-area" disabled={submitting} value={assistantInput.areaId} onChange={e => {
+                dismiss(); setAssistantInput(input => ({ ...input, areaId: e.target.value }));
+              }}>
+                <option value="">请选择区域</option>
+                {options.areas.map(area => <option key={area.id} value={area.id}>{area.name}</option>)}
+              </select>
+              <label className="input-label" htmlFor="assistant-description">告诉 AI 你遇到的问题</label>
+              <textarea id="assistant-description" rows={5} maxLength={5000} disabled={submitting}
+                placeholder="例如：图书馆二楼靠窗的两盏灯一直闪烁"
+                value={assistantInput.originalDescription} onChange={e => {
+                  dismiss(); setAssistantInput(input => ({ ...input, originalDescription: e.target.value }));
+                }} />
+              {assistantError && <p role="alert">{assistantError}</p>}
+            </>}
             <div role="status" className="assistant-feedback">
               {advice === 'applied' && <p>草稿已填入，请核对后提交。</p>}
               {advice === 'pending' && <p>正在检查，你可以直接提交报修。</p>}
@@ -264,13 +271,12 @@ export default function ReportForm({ options }: { options: Options }) {
                 ) : <p>没有找到相似工单。</p>}
                 <Button type="link" block onClick={dismiss}>忽略建议</Button>
               </>
-            ) : (
-              <>
-                <Button className="assist-trigger" block onClick={assist} disabled={submitting} loading={advice === 'pending'}>
-                  {advice === 'offline' ? '再试一次' : 'AI 帮我整理'}
-                </Button>
-              </>
+            ) : assistantOpen && (
+              <Button className="assist-trigger" block onClick={assist} disabled={submitting} loading={advice === 'pending'}>
+                {advice === 'offline' ? '再试一次' : '整理并查找相似报修'}
+              </Button>
             )}
+            {assistantOpen && <Button block onClick={() => { dismiss(); setAssistantOpen(false); }}>关闭助手</Button>}
           </div>
         </aside>
       </div>

@@ -75,6 +75,11 @@ public class Ticket {
 
     public Ticket(UUID reporterId, UUID areaId, UUID categoryId, String title,
                   String originalDescription, String description, String locationText) {
+        this(reporterId, areaId, categoryId, title, originalDescription, description, locationText, TicketPriority.NORMAL);
+    }
+
+    public Ticket(UUID reporterId, UUID areaId, UUID categoryId, String title,
+                  String originalDescription, String description, String locationText, TicketPriority priority) {
         this.id = UUID.randomUUID();
         this.reporterId = Objects.requireNonNull(reporterId);
         this.areaId = Objects.requireNonNull(areaId);
@@ -84,7 +89,7 @@ public class Ticket {
         this.description = description;
         this.locationText = locationText;
         this.status = TicketStatus.UNCLAIMED;
-        this.priority = TicketPriority.NORMAL;
+        this.priority = Objects.requireNonNullElse(priority, TicketPriority.NORMAL);
         this.createdAt = Instant.now();
         this.updatedAt = createdAt;
     }

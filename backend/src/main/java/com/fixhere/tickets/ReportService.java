@@ -86,7 +86,7 @@ class ReportService {
         }
         directory().lockActiveReferences(form.areaId(), form.categoryId());
         var ticket = tickets.save(new Ticket(reporter.accountId(), form.areaId(), form.categoryId(),
-                form.title().strip(), form.originalDescription(), form.description(), form.locationText().strip()));
+                form.title().strip(), form.originalDescription(), form.description(), form.locationText().strip(), form.priority()));
         entities.flush();
         entities.persist(TicketEvent.submitted(ticket));
         entities.flush();

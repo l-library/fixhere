@@ -103,7 +103,7 @@ class MaintenanceIT {
                 .andExpect(jsonPath("$.items[2].repairResultId").value(result1)).andExpect(jsonPath("$.items[6].type").value("ACCEPTED"));
         read("/api/v1/tickets/mine", reporter).andExpect(status().isOk()).andExpect(jsonPath("$.items[0].status").value("CLOSED"));
         read("/api/v1/ticket-summaries/" + id, outsider).andExpect(status().isOk())
-                .andExpect(jsonPath("$.reporterId").doesNotExist()).andExpect(jsonPath("$.description").doesNotExist());
+                .andExpect(jsonPath("$.reporterId").doesNotExist()).andExpect(jsonPath("$.description").value("照明持续闪烁"));
         for (var actor : List.of(system, outsider)) {
             getTicket(id, actor).andExpect(status().isNotFound());
             read(path(id, "events"), actor).andExpect(status().isNotFound());

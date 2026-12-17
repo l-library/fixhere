@@ -1,7 +1,7 @@
 export interface Option { id: string; name: string }
 export interface Options { areas: Option[]; categories: Option[] }
 export interface AssistInput { areaId: string; originalDescription: string; locationText: string }
-export interface ReportInput extends AssistInput { categoryId: string; title: string; description: string; attachmentIds?: string[] }
+export interface ReportInput extends AssistInput { categoryId: string; title: string; description: string; attachmentIds?: string[]; priority?: Priority }
 export type Status = 'UNCLAIMED' | 'IN_PROGRESS' | 'PENDING_ACCEPTANCE' | 'CLOSED';
 export type Priority = 'HIGH' | 'NORMAL' | 'LOW';
 
@@ -16,14 +16,14 @@ interface TicketInfo {
   createdAt: string;
   updatedAt: string;
 }
-export interface TicketSummary extends TicketInfo { safeSummary: string | null; following: boolean }
+export interface TicketSummary extends TicketInfo { title: string; description: string; locationText: string; following: boolean }
 export interface TicketListItem extends TicketInfo { title: string; assigneeId: string | null; version: number }
 export interface Reminder {
   ticketId: string; title: string; areaName: string; categoryName: string; status: Status;
   stageStartedAt: string; firstReminderAt: string; lastReminderAt: string;
   nextReminderAt: string; repeatMinutes: number;
 }
-export interface TicketDetail extends TicketListItem, ReportInput {
+export interface TicketDetail extends TicketListItem, Omit<ReportInput, 'priority'> {
   reporterId: string;
   reporterName: string;
   assigneeName: string | null;
