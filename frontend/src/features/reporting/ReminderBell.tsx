@@ -29,7 +29,7 @@ export function ReminderBell() {
     };
   }, []);
 
-  return <Link className="reminder-link" to="/maintenance/reminders"
+  return <Link className="reminder-link" to="/reminders"
     aria-label={count > 0 ? `到期提醒，${count} 条` : '到期提醒'}>
     <BellOutlined aria-hidden="true" />
     <span className="reminder-label">提醒</span>

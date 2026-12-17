@@ -1,3 +1,5 @@
+import '../reporting/records.css';
+import './maintenance.css';
 import { useCallback, useState } from 'react';
 import { Button } from 'antd';
 import { Link } from 'react-router-dom';

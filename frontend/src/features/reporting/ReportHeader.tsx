@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { EnvironmentOutlined, FileTextOutlined, FormOutlined, SearchOutlined, StarOutlined, TeamOutlined } from '@ant-design/icons';
+import { EnvironmentOutlined, FileTextOutlined, FormOutlined, SearchOutlined, StarOutlined, TeamOutlined, ToolOutlined } from '@ant-design/icons';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useOptionalAuth } from '../identity/AuthContext';
 import { ReminderBell } from './ReminderBell';
@@ -31,17 +31,27 @@ export function ReportHeader({ extra }: { extra?: ReactNode }) {
           <span>Fix<span>Here</span></span>
         </Link>
         <nav aria-label="主导航">
-          <NavLink to="/reports" end><FormOutlined aria-hidden="true" />新建报修</NavLink>
-          <NavLink to="/reports/mine"><FileTextOutlined aria-hidden="true" />我的工单</NavLink>
-          <NavLink to="/reports/summaries"><SearchOutlined aria-hidden="true" />浏览工单</NavLink>
-          <NavLink to="/reports/following"><StarOutlined aria-hidden="true" />我的关注</NavLink>
           {auth?.me && (auth.me.roles.includes('TECHNICIAN') || auth.me.roles.includes('AREA_ADMIN')) && (
-            <NavLink to="/maintenance/pool">维修工作台</NavLink>
+            <div className="navigation-group navigation-work" role="group" aria-label="维修工作">
+              <span className="navigation-label">维修工作</span>
+              <NavLink to={auth.me.roles.includes('TECHNICIAN') ? '/maintenance/pool' : '/maintenance/managed'}
+                className={location.pathname.startsWith('/maintenance/') ? 'work-entry is-current' : 'work-entry'}>
+                <ToolOutlined aria-hidden="true" />维修工作台
+              </NavLink>
+            </div>
           )}
-          {auth?.me?.roles.includes('SYSTEM_ADMIN') && <>
+          <div className="navigation-group" role="group" aria-label="报修服务">
+            <span className="navigation-label">报修服务</span>
+            <NavLink to="/reports" end><FormOutlined aria-hidden="true" />新建报修</NavLink>
+            <NavLink to="/reports/mine"><FileTextOutlined aria-hidden="true" />我的工单</NavLink>
+            <NavLink to="/reports/summaries"><SearchOutlined aria-hidden="true" />浏览工单</NavLink>
+            <NavLink to="/reports/following"><StarOutlined aria-hidden="true" />我的关注</NavLink>
+          </div>
+          {auth?.me?.roles.includes('SYSTEM_ADMIN') && <div className="navigation-group navigation-admin" role="group" aria-label="系统管理">
+            <span className="navigation-label">系统管理</span>
             <NavLink to="/admin/accounts"><TeamOutlined aria-hidden="true" />账号与职责</NavLink>
             <NavLink to="/admin/locations"><EnvironmentOutlined aria-hidden="true" />区域与地图</NavLink>
-          </>}
+          </div>}
         </nav>
         <div className="header-tools">
           {auth?.me && <ReminderBell key={auth.me.id} />}

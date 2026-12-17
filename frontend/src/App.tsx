@@ -10,6 +10,7 @@ import { LocationAdminPage } from './features/locations/LocationAdminPage';
 import { FoundationPage } from './FoundationPage';
 import { loginState } from './features/identity/loginRedirect';
 
+const Reminders = lazy(() => import('./features/maintenance/Reminders').then(module => ({ default: module.Reminders })));
 const ReportPage = lazy(() => import('./features/reporting/ReportPage'));
 const MaintenancePage = lazy(() => import('./features/maintenance/MaintenancePage'));
 
@@ -38,6 +39,8 @@ function AppRoutes() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/admin/accounts" element={<AdminRoute><AccountAdminPage /></AdminRoute>} />
       <Route path="/admin/locations" element={<AdminRoute><LocationAdminPage /></AdminRoute>} />
+      <Route path="/reminders" element={<><ReportHeader /><main className="report-main"><Suspense fallback={<p role="status">正在加载提醒…</p>}><Reminders /></Suspense></main></>} />
+      <Route path="/maintenance/reminders" element={<Navigate to="/reminders" replace />} />
       <Route path="/maintenance/*" element={<Suspense fallback={<main role="status">正在打开维修工作台…</main>}><MaintenancePage /></Suspense>} />
       <Route path="/reports/*" element={<Suspense fallback={<main className="report-main" role="status">正在打开报修工作台…</main>}><ReportPage /></Suspense>} />
       <Route path="*" element={<main className="page"><Typography.Title>页面不存在</Typography.Title><Link to="/">返回首页</Link></main>} />

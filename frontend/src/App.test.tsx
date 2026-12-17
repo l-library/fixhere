@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -87,6 +87,33 @@ describe('management navigation and access', () => {
   });
 });
 
+describe('role-aware work entry and independent reminders', () => {
+  it.each<{ roles: Me['roles'] }>([{ roles: [] }, { roles: ['TECHNICIAN'] }, { roles: ['AREA_ADMIN'] }, { roles: ['SYSTEM_ADMIN'] }])('groups duties without granting work tabs on reminders ($roles)', async ({ roles }) => {
+    vi.spyOn(identityApi, 'me').mockResolvedValue({ ...student, roles });
+    vi.spyOn(reports, 'reminders').mockResolvedValue({ items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 });
+    renderApp('/reminders');
+    expect(await screen.findByRole('heading', { name: '到期提醒' })).toBeVisible();
+    expect(screen.queryByRole('navigation', { name: '维修工作台' })).not.toBeInTheDocument();
+    const basic = screen.getByRole('group', { name: '报修服务' });
+    expect(within(basic).getByRole('link', { name: '新建报修' })).toBeVisible();
+    if (roles.includes('TECHNICIAN') || roles.includes('AREA_ADMIN')) {
+      const work = screen.getByRole('group', { name: '维修工作' });
+      expect(within(work).getByRole('link', { name: '维修工作台' })).toHaveAttribute('href', roles.includes('TECHNICIAN') ? '/maintenance/pool' : '/maintenance/managed');
+    } else expect(screen.queryByRole('group', { name: '维修工作' })).not.toBeInTheDocument();
+  });
+
+  it('does not load a work list when the current duty cannot use that view', async () => {
+    vi.spyOn(identityApi, 'me').mockResolvedValue({ ...student, roles: ['TECHNICIAN'] });
+    vi.spyOn(reports, 'reminders').mockResolvedValue({ items: [], page: 0, size: 1, totalElements: 0, totalPages: 0 });
+    renderApp('/maintenance/managed');
+    expect(await screen.findByRole('heading', { name: '无权访问' })).toBeVisible();
+    const nav = screen.getByRole('navigation', { name: '维修工作台' });
+    expect(within(nav).getByRole('link', { name: '待领取工单' })).toBeVisible();
+    expect(within(nav).getByRole('link', { name: '我处理的工单' })).toBeVisible();
+    expect(within(nav).queryByRole('link', { name: '区域管理' })).not.toBeInTheDocument();
+  });
+});
+
 describe('reporting sessions', () => {
   it('returns to reporting after a fresh login when a session expires', async () => {
     vi.spyOn(identityApi, 'me').mockResolvedValue(student);
@@ -137,7 +164,7 @@ describe('reporting sessions', () => {
     });
     renderApp('/reports');
     await userEvent.type(await screen.findByLabelText('故障描述'), '前一账号的私有内容');
-    expect(await screen.findByRole('link', { name: '到期提醒，123 条' })).toHaveAttribute('href', '/maintenance/reminders');
+    expect(await screen.findByRole('link', { name: '到期提醒，123 条' })).toHaveAttribute('href', '/reminders');
     await act(async () => notify());
     expect(await screen.findByText('另一账号')).toBeVisible();
     expect(await screen.findByRole('link', { name: '到期提醒' })).toBeVisible();
