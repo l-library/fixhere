@@ -18,10 +18,7 @@ public final class DuplicateEvaluation {
     record Pair(String id, String description, String location, String candidateDescription,
                 String candidateLocation) {}
 
-    public static void main(String[] args) throws Exception {
-        if (args.length != 1 || !"--live".equals(args[0])) throw new IllegalArgumentException();
-        var results = System.out;
-        System.setOut(System.err); // Keep framework logging out of the JSONL evidence stream.
+    static AiProperties campusSettings() {
         var env = System.getenv();
         var settings = new AiProperties(URI.create(env.get("FIXHERE_AI_BASE_URL")), env.get("FIXHERE_AI_MODEL"),
                 env.get("FIXHERE_AI_API_KEY"), DurationStyle.detectAndParse(env.getOrDefault("FIXHERE_AI_TIMEOUT", "25s")));
@@ -29,6 +26,14 @@ public final class DuplicateEvaluation {
                 || !"https://agi.tongji.edu.cn/v1/chat/completions".equals(settings.chatEndpoint().toString())) {
             throw new IllegalArgumentException();
         }
+        return settings;
+    }
+
+    public static void main(String[] args) throws Exception {
+        if (args.length != 1 || !"--live".equals(args[0])) throw new IllegalArgumentException();
+        var results = System.out;
+        System.setOut(System.err); // Keep framework logging out of the JSONL evidence stream.
+        var settings = campusSettings();
         var mapper = JsonMapper.builder().build();
         var pairs = mapper.readValue(System.in, Pair[].class);
         var seen = new HashSet<String>();
@@ -42,7 +47,7 @@ public final class DuplicateEvaluation {
         for (Pair pair : pairs) {
             // No category is provided by the sample. Never forward raw candidate text.
             var candidate = ReportSuggestions.candidate(UUID.randomUUID(), "",
-                    pair.candidateDescription(), pair.candidateLocation());
+                    pair.candidateDescription(), pair.candidateLocation(), assistant.usesCompleteDecisions());
             var match = assistant.matchOnly(pair.description(), pair.location(), candidate);
             String status = match.available() ? (match.matches().isEmpty() ? "NO_MATCH" : "MATCH") : match.failureCode();
             results.println(mapper.writeValueAsString(Map.of("id", pair.id(), "status", status)));

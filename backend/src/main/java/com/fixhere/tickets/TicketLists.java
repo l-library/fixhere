@@ -1,7 +1,7 @@
 package com.fixhere.tickets;
 
-import static com.fixhere.tickets.ReportDtos.*;
 import static com.fixhere.ai.ReportAssistant.redact;
+import static com.fixhere.tickets.ReportDtos.*;
 import static com.fixhere.tickets.ReportFailure.invalid;
 
 import com.fixhere.tickets.ReportDirectory.Reporter;
@@ -25,6 +25,9 @@ import org.springframework.util.MultiValueMap;
 class TicketLists {
     private static final String PRIORITY = "case t.priority when 'HIGH' then 2 when 'NORMAL' then 1 else 0 end";
     private static final String COLUMNS = "t.id, t.area_id, t.category_id, t.status, t.priority, t.created_at, t.updated_at";
+    private static final String SUMMARY_COLUMNS = COLUMNS
+            + ", t.title, t.description, t.location_text, f.ticket_id is not null as following";
+    private static final String VIEWER_FOLLOW = "fixhere.ticket_follow f on f.ticket_id=t.id and f.account_id=:viewer";
     private static final Set<String> FILTERS = Set.of("page", "size", "priority", "status", "areaId",
             "categoryId", "createdFrom", "createdTo", "sort");
 
@@ -52,14 +55,28 @@ class TicketLists {
     }
 
     ReportPage<Summary> summaries(Reporter viewer, MultiValueMap<String, String> query) {
-        return page(viewer, query, "summaries", COLUMNS + ", t.title, t.description, t.location_text, f.ticket_id is not null as following", (rs, row) -> {
+        return page(viewer, query, "summaries", SUMMARY_COLUMNS, summaryMapper(viewer));
+    }
+
+    // Recheck availability after inference and read all follow flags in the same snapshot.
+    List<Summary> openSummaries(Reporter viewer, UUID areaId, List<UUID> ids) {
+        if (ids.isEmpty()) return List.of();
+        return jdbc.sql("select " + SUMMARY_COLUMNS + " from fixhere.ticket t left join " + VIEWER_FOLLOW
+                        + " where t.area_id=:area and t.status <> 'CLOSED' and t.id in (:ids)")
+                .param("viewer", viewer.accountId()).param("area", areaId).param("ids", ids)
+                .query(summaryMapper(viewer)).list();
+    }
+
+    private static RowMapper<Summary> summaryMapper(Reporter viewer) {
+        return (rs, row) -> {
             UUID area = rs.getObject("area_id", UUID.class), category = rs.getObject("category_id", UUID.class);
             return new Summary(rs.getObject("id", UUID.class), area, category,
                     TicketStatus.valueOf(rs.getString("status")), TicketPriority.valueOf(rs.getString("priority")),
                     rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("updated_at").toInstant(),
-                    redact(rs.getString("title")), redact(rs.getString("description")), redact(rs.getString("location_text")), viewer.areaName(area),
+                    redact(rs.getString("title")), redact(rs.getString("description")),
+                    redact(rs.getString("location_text")), viewer.areaName(area),
                     viewer.categoryName(category), rs.getBoolean("following"));
-        });
+        };
     }
 
     private <T> ReportPage<T> page(Reporter viewer, MultiValueMap<String, String> query, String view,
@@ -81,7 +98,7 @@ class TicketLists {
                 case "false" -> " left join ";
                 default -> throw invalid("following");
             };
-            from.append(join).append("fixhere.ticket_follow f on f.ticket_id=t.id and f.account_id=:viewer where true");
+            from.append(join).append(VIEWER_FOLLOW).append(" where true");
         } else {
             from.append(" where ");
             switch (view) {
