@@ -26,6 +26,7 @@ export function AccountAdminPage() {
   const [notice, setNotice] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [form] = Form.useForm<AccountForm>();
+  const roles = Form.useWatch('roles', form) ?? [];
   const [policyForm] = Form.useForm<{ activeTicketLimit: number }>();
 
   const load = async () => {
@@ -54,11 +55,11 @@ export function AccountAdminPage() {
     setNotice(undefined);
     const duties = {
       roles: values.roles ?? [],
-      scopes: (values.scopes ?? []).map(value => {
+      scopes: (values.roles?.includes('TECHNICIAN') ? values.scopes ?? [] : []).map(value => {
         const [areaId, categoryId] = value.split(':');
         return { areaId, categoryId };
       }),
-      managedAreas: values.managedAreas ?? [],
+      managedAreas: values.roles?.includes('AREA_ADMIN') ? values.managedAreas ?? [] : [],
     };
     try {
       if (editing) {
@@ -146,17 +147,17 @@ export function AccountAdminPage() {
               <Form.Item name="roles" label="职责">
                 <Select mode="multiple" optionFilterProp="label" options={ROLE_OPTIONS} placeholder="可多选；普通报修账号无需选择" />
               </Form.Item>
-              <Form.Item name="scopes" label="维修范围（区域 × 类别）">
+              {roles.includes('TECHNICIAN') && <Form.Item name="scopes" preserve={false} label="维修范围（区域 × 类别）">
                 <Select mode="multiple" optionFilterProp="label" placeholder="选择区域:类别组合"
                   options={areas.flatMap(area => categories.map(category => ({
                     label: `${area.name} · ${category.name}`,
                     value: `${area.id}:${category.id}`,
                   })))} />
-              </Form.Item>
-              <Form.Item name="managedAreas" label="管理区域">
+              </Form.Item>}
+              {roles.includes('AREA_ADMIN') && <Form.Item preserve={false} name="managedAreas" label="管理区域">
                 <Select mode="multiple" optionFilterProp="label" placeholder="选择可管理的区域"
                   options={areas.map(area => ({ label: area.name, value: area.id }))} />
-              </Form.Item>
+              </Form.Item>}
             </div>
             <Space>
               <Button type="primary" htmlType="submit" loading={busy}>{editing ? '保存职责与范围' : '创建账号'}</Button>

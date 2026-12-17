@@ -1,4 +1,4 @@
-interface ApiError { detail?: string }
+import { problemMessage } from '../../api/problem';
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const method = (init.method ?? 'GET').toUpperCase();
@@ -17,12 +17,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     ...init, method, headers, credentials: 'same-origin',
   });
   if (!response.ok) {
-    let detail = '';
-    try {
-      const problem = await response.json() as ApiError;
-      detail = problem.detail ?? '';
-    } catch { /* no JSON body */ }
-    throw new Error(detail || '操作未完成，请稍后重试。');
+    throw new Error(await problemMessage(response));
   }
   if (response.status === 204) return undefined as T;
   return await response.json() as T;
@@ -67,9 +62,7 @@ export const uploadFiles = async (files: File[]): Promise<UploadedFile[]> => {
     method: 'POST', body, credentials: 'same-origin', headers: { [csrf.headerName]: csrf.token },
   });
   if (!response.ok) {
-    let detail = '';
-    try { detail = ((await response.json()) as ApiError).detail ?? ''; } catch { /* no JSON */ }
-    throw new Error(detail || '上传未完成，请稍后重试。');
+    throw new Error(await problemMessage(response));
   }
   return await response.json() as UploadedFile[];
 };

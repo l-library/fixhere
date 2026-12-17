@@ -42,7 +42,7 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(org.springframework.security.core.AuthenticationException.class)
     ProblemDetail handleAuthentication(org.springframework.security.core.AuthenticationException exception) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED,
-                "Invalid username or password.");
+                "用户名或密码错误。");
         problem.setProperty("code", "AUTHENTICATION_REQUIRED");
         return problem;
     }

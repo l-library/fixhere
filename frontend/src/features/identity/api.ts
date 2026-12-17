@@ -1,3 +1,5 @@
+import { problemMessage } from '../../api/problem';
+
 export type Role = 'TECHNICIAN' | 'AREA_ADMIN' | 'SYSTEM_ADMIN';
 
 export interface ScopeInput { areaId: string; categoryId: string }
@@ -45,13 +47,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     ...init, method, headers, credentials: 'same-origin',
   });
   if (!response.ok) {
-    let detail = '';
-    try {
-      const problem: unknown = await response.json();
-      if (problem && typeof problem === 'object' && 'detail' in problem
-        && typeof problem.detail === 'string') detail = problem.detail;
-    } catch { /* response had no JSON body */ }
-    throw new Error(detail || '操作未完成，请稍后重试。');
+    throw new Error(await problemMessage(response, path === '/auth/login'));
   }
   if (response.status === 204) return undefined as T;
   return await response.json() as T;

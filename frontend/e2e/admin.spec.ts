@@ -48,6 +48,7 @@ test('system admins can navigate, maintain backgrounds, replace duties and confi
     await page.keyboard.press('Escape');
   }
   await select('职责', '维修人员');
+  await select('职责', '区域管理员');
   await select('维修范围（区域 × 类别）', `${areaName} · ${categoryName}`);
   await select('管理区域', areaName);
   await page.getByRole('button', { name: /创建账号/ }).click();
@@ -57,7 +58,7 @@ test('system admins can navigate, maintain backgrounds, replace duties and confi
   await expect(editForm.getByText(`${areaName} · ${categoryName}`, { exact: true })).toBeVisible();
   await expect(editForm.getByText(areaName, { exact: true })).toBeVisible();
   // Clearing the multi-select values must reach the backend as empty arrays.
-  for (const name of ['职责', '维修范围（区域 × 类别）', '管理区域']) {
+  for (const name of ['维修范围（区域 × 类别）', '管理区域', '职责', '职责']) {
     const input = editForm.getByRole('combobox', { name, exact: true });
     await input.focus();
     await input.press('Backspace');

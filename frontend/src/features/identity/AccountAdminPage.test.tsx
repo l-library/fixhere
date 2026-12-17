@@ -8,7 +8,7 @@ vi.mock('../reporting/ReportHeader', () => ({ ReportHeader: () => null }));
 
 const account: AccountSummary = {
   id: 'existing', username: 'existing', displayName: '张师傅', enabled: true,
-  roles: ['TECHNICIAN'], scopes: [{ areaId: 'a', categoryId: 'c' }], managedAreas: ['a'],
+  roles: ['TECHNICIAN', 'AREA_ADMIN'], scopes: [{ areaId: 'a', categoryId: 'c' }], managedAreas: ['a'],
 };
 
 beforeEach(() => {
@@ -21,11 +21,28 @@ beforeEach(() => {
 });
 
 async function select(name: string, option: string) {
-  fireEvent.mouseDown(screen.getByRole('combobox', { name }));
+  fireEvent.mouseDown(await screen.findByRole('combobox', { name }));
   fireEvent.click(await screen.findByText(option, { selector: '.ant-select-item-option-content' }));
 }
 
 describe('账号管理', () => {
+  it('shows scopes only for relevant duties and clears revoked duties before submission', async () => {
+    const create = vi.spyOn(identityApi, 'createAccount').mockResolvedValue(account);
+    render(<AccountAdminPage />);
+    await screen.findByText('existing');
+    expect(screen.queryByLabelText('管理区域')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('维修范围（区域 × 类别）')).not.toBeInTheDocument();
+    await select('职责', '维修人员');
+    await select('维修范围（区域 × 类别）', '图书馆 · 照明');
+    fireEvent.keyDown(screen.getByRole('combobox', { name: '职责' }), { key: 'Backspace', code: 'Backspace' });
+    await waitFor(() => expect(screen.queryByLabelText('维修范围（区域 × 类别）')).not.toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText('用户名'), { target: { value: 'basic' } });
+    fireEvent.change(screen.getByLabelText('显示名称'), { target: { value: '普通账号' } });
+    fireEvent.change(screen.getByLabelText('初始密码'), { target: { value: 'test-password' } });
+    fireEvent.submit(screen.getByRole('form', { name: '创建账号' }));
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ roles: [], scopes: [], managedAreas: [] })));
+  });
+
   it('creates an account with exact area/category pairs rather than Select object values', async () => {
     const create = vi.spyOn(identityApi, 'createAccount').mockResolvedValue(account);
     render(<AccountAdminPage />);
@@ -34,12 +51,13 @@ describe('账号管理', () => {
     fireEvent.change(screen.getByLabelText('显示名称'), { target: { value: '新维修人员' } });
     fireEvent.change(screen.getByLabelText('初始密码'), { target: { value: 'test-password' } });
     await select('职责', '维修人员');
+    await select('职责', '区域管理员');
     await select('维修范围（区域 × 类别）', '图书馆 · 照明');
     await select('管理区域', '教学楼');
     fireEvent.submit(screen.getByRole('form', { name: '创建账号' }));
     await waitFor(() => expect(create).toHaveBeenCalledExactlyOnceWith({
       username: 'newuser', displayName: '新维修人员', password: 'test-password',
-      roles: ['TECHNICIAN'], scopes: [{ areaId: 'b', categoryId: 'c' }], managedAreas: ['a'],
+      roles: ['TECHNICIAN', 'AREA_ADMIN'], scopes: [{ areaId: 'b', categoryId: 'c' }], managedAreas: ['a'],
     }));
     expect(await screen.findByText('账号已创建')).toBeVisible();
   });
@@ -50,18 +68,19 @@ describe('账号管理', () => {
     fireEvent.click(await screen.findByRole('button', { name: '编辑 existing 的职责与范围' }));
     const form = screen.getByRole('form', { name: '编辑账号职责与范围' });
     expect(within(form).getByText('维修人员')).toBeVisible();
-    expect(within(form).getByText('教学楼 · 照明')).toBeVisible();
+    expect(await within(form).findByText('教学楼 · 照明')).toBeVisible();
     expect(within(form).getByText('教学楼')).toBeVisible();
     expect(screen.queryByLabelText('初始密码')).not.toBeInTheDocument();
-    for (const name of ['职责', '维修范围（区域 × 类别）', '管理区域']) {
+    await screen.findByRole('combobox', { name: '维修范围（区域 × 类别）' });
+    for (const name of ['维修范围（区域 × 类别）', '管理区域', '职责', '职责']) {
       fireEvent.keyDown(screen.getByRole('combobox', { name }), { key: 'Backspace', code: 'Backspace' });
     }
     await select('职责', '区域管理员');
-    await select('维修范围（区域 × 类别）', '图书馆 · 照明');
+    expect(screen.queryByRole('combobox', { name: '维修范围（区域 × 类别）' })).not.toBeInTheDocument();
     await select('管理区域', '图书馆');
     fireEvent.submit(form);
     await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith('existing', {
-      roles: ['AREA_ADMIN'], scopes: [{ areaId: 'b', categoryId: 'c' }], managedAreas: ['b'],
+      roles: ['AREA_ADMIN'], scopes: [], managedAreas: ['b'],
     }));
     expect(await screen.findByText('账号职责与范围已保存')).toBeVisible();
     const tableRow = screen.getByText('existing').closest('tr');
@@ -79,7 +98,8 @@ describe('账号管理', () => {
     render(<AccountAdminPage />);
     fireEvent.click(await screen.findByRole('button', { name: '编辑 existing 的职责与范围' }));
     const form = screen.getByRole('form', { name: '编辑账号职责与范围' });
-    for (const name of ['职责', '维修范围（区域 × 类别）', '管理区域']) {
+    await screen.findByRole('combobox', { name: '维修范围（区域 × 类别）' });
+    for (const name of ['维修范围（区域 × 类别）', '管理区域', '职责', '职责']) {
       fireEvent.keyDown(screen.getByRole('combobox', { name }), { key: 'Backspace', code: 'Backspace' });
     }
     fireEvent.submit(form);
