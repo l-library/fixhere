@@ -254,7 +254,7 @@ describe('校园设施报修', () => {
       expect(create).not.toHaveBeenCalled();
       await act(async () => pending.resolve(suggestion));
       act(() => vi.advanceTimersByTime(65_000));
-      expect(screen.queryByText(/等待超时|采用草稿|没有找到相似工单/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/等待超时|采用草稿|AI 暂未推荐相似工单/)).not.toBeInTheDocument();
       expect(screen.getByText('整理并查找相似报修')).toBeVisible();
       expect(screen.getByLabelText('工单标题')).toHaveValue(ticket.title);
       expect(assist).toHaveBeenCalledOnce();
@@ -285,7 +285,7 @@ describe('校园设施报修', () => {
       await act(async () => stale.resolve(suggestion));
       expect(screen.queryByText('采用草稿')).not.toBeInTheDocument();
       await act(async () => fresh.resolve({ ...suggestion, draft: null, matches: [] }));
-      expect(screen.getByText(/没有找到相似工单/)).toBeVisible();
+      expect(screen.getByText(/AI 暂未推荐相似工单/)).toBeVisible();
       expect(assist.mock.calls[1][1]?.aborted).toBe(false);
     } finally {
       vi.useRealTimers();
@@ -316,7 +316,7 @@ describe('校园设施报修', () => {
       act(() => vi.advanceTimersByTime(65_000));
       expect(screen.getByText('采用草稿')).toBeVisible();
       expect(screen.getByText(/暂时查询不到相似报修/)).toBeVisible();
-      expect(screen.queryByText(/停止等待|等待超时|没有找到相似工单/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/停止等待|等待超时|AI 暂未推荐相似工单/)).not.toBeInTheDocument();
       expect(assist).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
@@ -371,11 +371,15 @@ describe('校园设施报修', () => {
     const user = await fill();
     await startAssist(user);
     expect(await screen.findByText('暂时查询不到相似报修，仍可采用草稿或手动提交。')).toBeVisible();
-    expect(screen.queryByText(/没有找到相似工单/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/AI 暂未推荐相似工单/)).not.toBeInTheDocument();
+    const browse = screen.getByRole('link', { name: /查看本区域未关闭工单/ });
+    expect(browse).toHaveAttribute('href', '/reports/summaries?areaId=lib&status=UNCLAIMED,IN_PROGRESS,PENDING_ACCEPTANCE');
+    expect(browse).toHaveAttribute('target', '_blank');
     await user.click(screen.getByText('采用草稿'));
     expect(screen.getByLabelText(/工单标题/)).toHaveValue('阅览室照明异常');
     await startAssist(user);
-    expect(await screen.findByText(/没有找到相似工单/)).toBeVisible();
+    expect(await screen.findByText(/AI 暂未推荐相似工单/)).toBeVisible();
+    expect(screen.getByRole('link', { name: /查看本区域未关闭工单/ })).toBeVisible();
     expect(screen.queryByText(/暂时查询不到相似报修/)).not.toBeInTheDocument();
   });
 
@@ -402,7 +406,7 @@ describe('校园设施报修', () => {
     const user = await fill();
     await startAssist(user);
     expect(await screen.findByText(/暂时查询不到相似报修/)).toBeVisible();
-    expect(screen.queryByText(/没有找到相似工单|可能是同一处故障|仅比对同区域|关注这张工单/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/AI 暂未推荐相似工单|可能是同一处故障|仅比对同区域|关注这张工单/)).not.toBeInTheDocument();
     expect(screen.getByText('采用草稿')).toBeEnabled();
     expect(screen.getByRole('button', { name: '提交报修' })).toBeEnabled();
     expect(screen.getByLabelText('故障描述')).toHaveValue(ticket.originalDescription);

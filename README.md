@@ -37,7 +37,7 @@
 - [Issue #9](https://github.com/l-library/fixhere/issues/9) 的报修和补充说明每次最多可附 5 张 JPEG、PNG 或 WebP，单张最多 50 MiB，每次合计最多 100 MiB。图片只在提交时上传，失败可重试或移除后提交文字。有完整工单权限的账号可按需预览和下载，公开浏览及关注可查看经规则脱敏的标题、正式描述、具体位置与进度，不开放人员、沟通或附件。
 - **从旧评审版升级** 已执行过 `V2__reporting.sql` 的实验库与共享 V2 不兼容。请保留旧库并另用新库或独立 Compose 项目，例如 `docker compose -p fixhere-v3 --profile app up -d --build --wait`。勿删除卷或改写 Flyway 历史。旧演示请在原启动终端按 Ctrl+C，等待端口释放。新版使用独立目录和数据库，不会迁移或覆盖旧演示数据。如编译目录残留旧报修包或迁移，在 `backend` 执行 `./mvnw clean` 后再构建。
 - AI 使用兼容 Chat Completions 的服务。[同济大学信息办](https://nic.tongji.edu.cn/fwzn/kyfw/rgznfwpt.htm)列出了校内服务与可用模型示例。`.env.example` 预填 `https://agi.tongji.edu.cn/v1`、`DeepSeek-V4.1-Flash` 和 25 秒超时，实际可用模型以本人的校内账号为准。密钥 `FIXHERE_AI_API_KEY` 只交给后端。后端仅在地址、模型和密钥全部配置时才调用 AI，缺少其中任一项时仍可手动报修。[API 约定](API.md)说明了查重边界。
-- 上述同济配置默认一次请求判定全部候选，逐项校验后再提示。其他服务默认沿用仅列匹配项的格式。Spring 参数 `fixhere.ai.complete-decisions` 控制协议，`fixhere.ai.general-evidence` 控制受控观察摘要，未指定时跟随协议。显式将两项设为 `false` 可恢复原格式及摘要。查重不可用时仍可手动提交，不会自动合并工单。
+- 上述同济配置默认一次请求逐项判定候选，其他服务默认仅列匹配项。Spring 参数 `fixhere.ai.complete-decisions` 可切换协议。用户核对建议后可以关注已有工单或继续新建，查重失败不影响提交。
 
 报修页使用圆点选择当前地图的已确认区域，可放大、缩小、还原，放大后通过原生滚动查看；没有地图或地图失败仍可用区域列表报修。AI 入口使用独立输入区，采用草稿前不改变主表单。AI 草稿可整理标题、类别、位置和故障描述；明确采用后整理后的描述填入唯一描述框，用户可继续编辑，内部保留该次助手原文。草稿质量待人工验收，结构校验和降级由自动测试覆盖。创建可选低/普通/高优先级，默认普通；提交后仍由本区域管理员调整。维修工作与报修服务分组，工作标签按职责显示，提醒独立展示。
 
@@ -124,12 +124,11 @@ Windows Maven 命令换成 `.\mvnw.cmd`。Playwright 若提示缺系统库，交
 - 工单模型已通过 V4 补齐账号/区域/类别外键。内部流转检查版本、状态、当前处理人/结果、自验收及文本约束，并返回待保存事件，不自行持久化或授权。创建工单与 SUBMITTED 事件须由 B 的业务 Service 同事务保存；C 的共同业务入口仍须先按契约加锁并重验授权、引用与在办上限，再原子保存工单/结果/事件，`version` 不能代替人员级并发控制。
 - A 已提供 `requireCurrentAccountId`、`findEnabledAccess`、`lockAccountsForUpdate`、`lockActiveTicketLimitForRead`、`lockActiveReferences` 与 `findEligibleTechnicians` 内部调用，B/C 须加入同一外层事务，不得新增反向补锁。受控文件绑定与下载须复用上传者/权限判断，不能凭任意 fileId 读取他人文件。
 - V4 的图片解码上限为 4000 万像素，属于 A 的保守实现判断（SRS 第 9 节仍待细化）；已用隔离 PostgreSQL 验证锁后停用/撤权重查、账号锁持有范围及配置共享锁阻止并发降限；C 的分配/验收竞争与结果附件绑定已有隔离集成测试及真实 Compose 浏览器检查，人工验收待完成。
-- 默认配置仅供本地演示；对外部署另行确认 TLS、Cookie Secure 和备份恢复。本地演示记录见 [B-IMP-001](docs/ai4se/B-IMP-001-reporting.md)。当前分支的远程 CI、Windows 和完整恢复流程仍待核验。[校内查重评估](docs/ai4se/evidence/report-duplicates.md)在同一批 23 组已标注的虚构样本上复测。共同有效的 20 组中，正确率从 15/20（75.0%）变为 20/20（100.0%），纠正 5 组，新增错误 0 组。这些样本参与过调试，结果仅供回归验证。交付状态见[成员 B 交付记录](docs/ai4se/B-DEL-001-reporting.md)。
+- 默认配置仅供本地演示；对外部署另行确认 TLS、Cookie Secure 和备份恢复。本地演示记录见 [B-IMP-001](docs/ai4se/B-IMP-001-reporting.md)。当前分支的远程 CI、Windows 和完整恢复流程仍待核验。[早期校内评估](docs/ai4se/evidence/report-duplicates.md)仅记录历史版本。交付状态见[成员 B 交付记录](docs/ai4se/B-DEL-001-reporting.md)。
 
-### 多候选查重验证
+### 查重建议与人工核对
 
-- 同济 DeepSeek 两轮实测各 48 个请求。每轮 119 个可判候选中判对 118 个，误报 0 个，漏报 1 个。另有 20 个无法判定的候选。修复后用原答离线回放，两轮各判对 119 个。G、H、I、J 均已用于诊断，尚需新样本检验泛化能力。详见 [B-TST-012](docs/ai4se/B-TST-012-reporting.md) 和 [B-TST-013](docs/ai4se/B-TST-013-reporting.md)。
-- [历史分组评估](docs/ai4se/evidence/report-duplicate-groups.md)及[查重诊断](docs/ai4se/B-TST-010-reporting.md)区分检索、模型判断和后处理。依赖已缓存时运行 `python3 -B scripts/replay_grouped_duplicates.py --check-orders` 可以离线复核 G 组首轮已存提示，无需模型密钥。
+助手从同区域未关闭工单中选取最多 20 条，向模型提供脱敏摘要。服务端校验响应并复查工单状态，不再按设施或场景改写模型建议。没有推荐或查询失败时，可另开页面核对本区域未关闭工单。详见[查重约定](API.md#查重与提示约定)和[评审修订记录](docs/ai4se/B-TST-014-reporting.md)。
 
 ## 协作文档
 

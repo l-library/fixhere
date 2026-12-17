@@ -3,7 +3,7 @@ import { CheckCircleFilled, DownOutlined, EnvironmentOutlined, InfoCircleOutline
   SendOutlined } from '@ant-design/icons';
 import sparkles from './assets/icons/sparkles.svg';
 import { Button } from 'antd';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { reports } from './api';
 import { PhotoPicker, useReportPhotos } from './ReportPhotos';
 import { ReportMap } from './ReportMap';
@@ -332,7 +332,7 @@ export default function ReportForm({ options }: { options: Options }) {
                     <p>可以关注已有进度，也可以继续提交。</p>
                     {matches.map(match => <Match key={match.ticket.id} match={match} />)}
                   </section>
-                ) : <p>没有找到相似工单。</p>}
+                ) : <p>AI 暂未推荐相似工单。</p>}
                 <Button type="link" block onClick={dismiss}>忽略建议</Button>
               </>
             ) : advice === 'slow' ? (
@@ -341,6 +341,12 @@ export default function ReportForm({ options }: { options: Options }) {
               <Button className="assist-trigger" block onClick={assist} disabled={submitting} loading={advice === 'pending'}>
                 {advice === 'offline' || advice === 'timeout' ? '再试一次' : '整理并查找相似报修'}
               </Button>
+            )}
+            {assistantInput.areaId && ((result && !matches?.length) || advice === 'offline' || advice === 'timeout') && (
+              <Link target="_blank" rel="noopener noreferrer"
+                to={`/reports/summaries?areaId=${encodeURIComponent(assistantInput.areaId)}&status=UNCLAIMED,IN_PROGRESS,PENDING_ACCEPTANCE`}>
+                查看本区域未关闭工单（新窗口）
+              </Link>
             )}
             {assistantOpen && <Button block onClick={() => { dismiss(); setAssistantOpen(false); }}>关闭助手</Button>}
           </div>

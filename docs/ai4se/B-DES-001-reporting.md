@@ -1,6 +1,6 @@
 # B-DES-001 图片绑定和公开摘要的设计
 
-[Issue #9](https://github.com/l-library/fixhere/issues/9) 要求同时支持原图和公开进度。AI 建议按查看权限区分完整详情与公开摘要，避免让前端负责删敏感字段。以下记录 [PR #14](https://github.com/l-library/fixhere/pull/14) 当时的实现。后续公开字段以 [FR-07](../SRS.md#fr-07-重复提示与关注) 和 [B-TST-013](B-TST-013-reporting.md) 为准。
+[Issue #9](https://github.com/l-library/fixhere/issues/9) 要求同时支持原图和公开进度。AI 建议按查看权限区分完整详情与公开摘要，避免让前端负责删敏感字段。以下记录 [PR #14](https://github.com/l-library/fixhere/pull/14) 当时的实现。后续公开字段以 [FR-07](../SRS.md#fr-07-重复提示与关注) 和 [B-TST-014](B-TST-014-reporting.md) 为准。
 
 1. [报修服务](../../backend/src/main/java/com/fixhere/tickets/ReportService.java)检查登录身份、业务权限和引用后，调用[共享附件服务](../../backend/src/main/java/com/fixhere/tickets/TicketAttachments.java)的 `bind`。它在同一事务内调用 A 的 `bindFiles` 并写入 V5 关联表。绑定对象由后端决定。失败回滚业务记录和绑定，独立上传的文件保持未绑定。评论分页在一次查询中按评论读取图片，避免逐条访问数据库。
 2. [下载入口](../../backend/src/main/java/com/fixhere/tickets/MaintenanceController.java)先复用完整工单可读判断，再验证文件属于该工单。无权查看或路径不匹配均返回 404。旧的裸文件接口不扩权。联调时曾单独验证下载。C 的 [#12](https://github.com/l-library/fixhere/pull/12) 合并后删除临时路由，所有预览与下载复用主分支实现。
