@@ -69,7 +69,7 @@ A 已开放（均相对 `/api/v1`）：`GET /auth/csrf`、`POST /auth/login`、`
 }
 ```
 
-界面只提供一个故障描述输入框。手工报修将当前输入同时写入 `originalDescription` 与 `description`；采用 AI 后，前者保留该次助手原文，后者取用户最终编辑的描述。接口字段及后端校验不变。当前 AI 草稿尚无整理后的故障描述，采用时先填入助手原文供用户编辑；该能力缺口由 [Issue #17](https://github.com/l-library/fixhere/issues/17) 单独跟进。
+界面只提供一个故障描述输入框。手工报修将当前输入同时写入 `originalDescription` 与 `description`；采用 AI 后，前者保留该次助手原文，后者默认填入草稿整理后的描述，用户可在唯一描述框继续编辑，编辑不覆盖原文。`draft.description` 为必填非空字符串，最多 5000 字；缺失、空白、超长、含个人信息或已隐去标记的草稿整体视为无效，按 AI 降级处理（对应 [Issue #17](https://github.com/l-library/fixhere/issues/17)）。
 
 成功后从 201 响应读取 `id` 和 `status`（初始为 `UNCLAIMED`）。详情使用 `GET /api/v1/tickets/{id}`，评论使用 `GET /api/v1/tickets/{id}/comments?page=0&size=20`。补充说明用 `POST /api/v1/tickets/{id}/comments`，请求体如 `{"content":"靠窗第二盏灯仍在闪烁。"}`。
 
@@ -83,7 +83,7 @@ A 已开放（均相对 `/api/v1`）：`GET /auth/csrf`、`POST /auth/login`、`
 }
 ```
 
-响应包含 `available`、可空的 `draft` 和 `locationHint`、`matches` 列表及 `matchingAvailable`。界面从独立的助手输入区发起请求，不要求主表单预填；采用草稿时将该区的原始描述、区域及建议标题、类别、地点写入主表单，未采用不改动主表单。查重不可用时不能将空列表解释为没有重复。点击关注后使用 `matches[].ticket.id`，不授予本人详情权限。
+响应包含 `available`、可空的 `draft` 和 `locationHint`、`matches` 列表及 `matchingAvailable`。`draft` 含 `title`、`description`、`categoryId`、`locationText`；其中整理后的 `description` 必须非空且不超过 5000 字。界面从独立的助手输入区发起请求，不要求主表单预填；采用草稿时将整理后的描述、助手原始描述（仅内部保留）、区域及建议标题、类别、地点写入主表单，未采用不改动主表单。查重不可用时不能将空列表解释为没有重复。点击关注后使用 `matches[].ticket.id`，不授予本人详情权限。
 
 ## 通用约定
 
@@ -135,7 +135,7 @@ A/C 的身份、配对范围授权、在办上限、行锁协议及接入路径�
 
 <a id="工单契约srs-03"></a>
 
-## 工单契约（SRS 0.7）
+## 工单契约（SRS 0.8）
 
 以下路径均相对于 `/api/v1`。职责与限制以 [SRS](docs/SRS.md) 为准，B 的报修与下表 C 流转接口均已实现。字段以 OpenAPI 为准。报修、评论和维修结果已按 [ac-contract](docs/ac-contract.md) §10 共用附件绑定与工单范围下载。
 

@@ -2,7 +2,7 @@
 !theme plain
 skinparam defaultFontName SansSerif
 skinparam shadowing false
-title FixHere — 工单状态（SRS 0.7）
+title FixHere — 工单状态（SRS 0.8）
 state "待领取\nUNCLAIMED" as Unclaimed
 state "处理中\nIN_PROGRESS" as Processing
 state "待验收\nPENDING_ACCEPTANCE" as Pending

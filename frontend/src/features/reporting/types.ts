@@ -45,7 +45,7 @@ export interface Comment {
   createdAt: string;
   attachmentIds: string[];
 }
-export interface Draft { title: string; categoryId: string | null; locationText: string }
+export interface Draft { title: string; categoryId: string | null; locationText: string; description: string }
 export interface Suggestion {
   available: boolean;
   matchingAvailable?: boolean;

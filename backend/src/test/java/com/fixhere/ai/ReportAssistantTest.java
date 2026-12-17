@@ -27,8 +27,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ReportAssistantTest {
     private static final Option CATEGORY = new Option(UUID.randomUUID(), "给排水");
     private static final Candidate CANDIDATE = new Candidate(UUID.randomUUID(), "水管漏水", "东侧");
+    private static final String DESCRIPTION = "持续漏水，请检查水管接口。";
     private static final String DRAFT = """
-            {"draft":{"title":"水管漏水","category":0,"locationText":"511教室"},"locationHint":"511教室"}
+            {"draft":{"title":"水管漏水","description":"持续漏水，请检查水管接口。","category":0,"locationText":"511教室"},"locationHint":"511教室"}
             """;
     private final JsonMapper mapper = JsonMapper.builder().build();
     private final ConcurrentLinkedQueue<String> requests = new ConcurrentLinkedQueue<>();
@@ -120,7 +121,7 @@ class ReportAssistantTest {
         var result = suggest("只有四层，电话0755-12345678", sensitive, CANDIDATE);
         assertThat(result.available()).isTrue();
         assertThat(result.matchingAvailable()).isTrue();
-        assertThat(result.draft()).isEqualTo(new Draft("水管漏水", CATEGORY.id(), "511教室"));
+        assertThat(result.draft()).isEqualTo(new Draft("水管漏水", CATEGORY.id(), "511教室", DESCRIPTION));
         assertThat(result.locationHint()).contains("511教室", "请核对");
         assertThat(result.matches()).extracting(Match::ticketId).containsExactly(CANDIDATE.id());
         assertThat(requests).hasSize(2).allSatisfy(request -> assertThat(request)
@@ -161,9 +162,29 @@ class ReportAssistantTest {
         var boundary = DRAFT.replace("水管漏水", title).replace("\"locationText\":\"511教室\"",
                 "\"locationText\":\"" + location + "\"");
         draft = boundary;
-        assertThat(assistant.suggest(request).draft()).isEqualTo(new Draft(title, CATEGORY.id(), location));
-        for (String oversized : List.of(boundary.replace(title, title + "灯"), boundary.replace(location, location + "口"))) {
+        assertThat(assistant.suggest(request).draft()).isEqualTo(new Draft(title, CATEGORY.id(), location, DESCRIPTION));
+        for (String oversized : List.of(boundary.replace(title, title + "灯"), boundary.replace(location, location + "口"),
+                boundary.replace(DESCRIPTION, "灯".repeat(5001)))) {
             draft = oversized;
+            var result = assistant.suggest(request);
+            assertThat(result.draft()).isNull();
+            assertThat(result.matchingAvailable()).isTrue();
+            assertThat(result.matches()).hasSize(1);
+        }
+    }
+
+    @Test
+    void rejectsMissingBlankOversizedOrUnsafeDescriptions() {
+        var assistant = assistant("test-key", Duration.ofSeconds(2));
+        var request = input("", CANDIDATE);
+        for (String invalid : List.of(
+                DRAFT.replace("\"description\":\"" + DESCRIPTION + "\",", ""),
+                DRAFT.replace(DESCRIPTION, "  "),
+                DRAFT.replace(DESCRIPTION, "灯".repeat(5001)),
+                DRAFT.replace(DESCRIPTION, "联系人张三"),
+                DRAFT.replace(DESCRIPTION, "漏水[已隐去]"),
+                DRAFT.replace("\"description\":\"" + DESCRIPTION + "\"", "\"description\":null"))) {
+            draft = invalid;
             var result = assistant.suggest(request);
             assertThat(result.draft()).isNull();
             assertThat(result.matchingAvailable()).isTrue();
@@ -261,7 +282,7 @@ class ReportAssistantTest {
     @Test
     void uncertaintyNeverInventsAnOptionOrAPlace() {
         draft = DRAFT.replace("\"category\":0", "\"category\":null").replace("511教室", "");
-        assertThat(suggest("").draft()).isEqualTo(new Draft("水管漏水", null, ""));
+        assertThat(suggest("").draft()).isEqualTo(new Draft("水管漏水", null, "", DESCRIPTION));
     }
 
     @Test

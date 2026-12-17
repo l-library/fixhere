@@ -2,7 +2,7 @@
 !theme plain
 skinparam defaultFontName SansSerif
 skinparam shadowing false
-title FixHere — 报修与 AI 降级（目标交互，SRS 0.7）
+title FixHere — 报修与 AI 降级（目标交互，SRS 0.8）
 actor 报修人 as User
 participant React as UI
 participant "Spring MVC / 业务服务" as API
@@ -39,20 +39,21 @@ opt 存在 AI 请求
     API --> UI : 建议不可用，不影响人工表单
     UI -> UI : 保留输入，人工提交始终可用
   else 输出结构与选项有效
-    AI --> API : 草稿 / 重复候选 / 地点疑点
+    AI --> API : 草稿（含整理后的故障描述） / 重复候选 / 地点疑点
     API --> UI : 经过校验的建议
     alt 编辑版本已变化或已提交
       UI -> UI : 不覆盖新输入，不修改正式工单
     else 输入仍匹配且尚未提交
       UI --> User : 展示建议，允许修改或忽略
       User -> UI : 明确采用选定建议
-      UI -> UI : 将助手原始描述、区域及采用的建议写入表单
+      UI -> UI : 将助手原始描述（仅内部保留）、区域及采用的建议写入表单
     end
   end
 end
 note over UI,API
-  标题可手工填写，AI 返回结构化字段，但 description 仍为自由文本
-  主表单仅一个描述框；采用 AI 的原文内部保留，编辑只修改正式描述
+  标题与故障描述可由 AI 整理为草稿，正式描述仍为自由文本
+  主表单仅一个描述框；采用 AI 后填入整理后的描述并可编辑，内部保留助手原文
+  描述无效或缺省时整份草稿不可用，按 AI 降级保留输入
   表单编辑版本用于防晚到覆盖，不是工单的持久化 version
   候选展示受权限限制；模型结果不自动合并、删单或阻止提交
 end note
