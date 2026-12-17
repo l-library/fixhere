@@ -2,12 +2,12 @@
 !theme plain
 skinparam defaultFontName SansSerif
 skinparam shadowing false
-title FixHere — 工单状态（SRS 0.5）
+title FixHere — 工单状态（SRS 0.7）
 state "待领取\nUNCLAIMED" as Unclaimed
 state "处理中\nIN_PROGRESS" as Processing
 state "待验收\nPENDING_ACCEPTANCE" as Pending
 state "已关闭\nCLOSED" as Closed
-[*] --> Unclaimed : 有效账号提交\n[必填与引用有效]
+[*] --> Unclaimed : 有效账号提交\n[必填与引用有效]\n/ 初始优先级可选，默认 NORMAL，并记录事件
 Unclaimed --> Processing : 合资格人员领取 / 区域管理员指派\n[版本、资格、数量限制] / 唯一分配并记录
 Processing --> Processing : 区域管理员转派\n[版本、目标资格与上限] / 保留原因与历史
 Processing --> Pending : 当前处理人提交维修结果\n[版本、资格、说明完整] / 新增结果并设置待验收指针

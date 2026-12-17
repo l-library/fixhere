@@ -2,13 +2,13 @@
 
 校园设施故障定位与协同维修系统 · [CST3492 Assignment B](docs/AY202627S1-CST3492-Assignment-B.md) · [GitHub 仓库](https://github.com/l-library/fixhere)
 
-**已集成 A 的账号/位置/文件能力、B 的报修工作台与 C 的维修闭环；尚非完整需求交付。** A 提供状态接口、Session 登录与 CSRF、账号与配对范围授权、区域/类别/地图标记、受控上传下载；B 提供报修工作台：登录后可在 `/reports` 新建报修，查看自己的工单、补充说明、浏览脱敏摘要、关注和取消关注，AI 建议可选。已具备安全与错误处理、OpenAPI、数据库迁移及回归测试；C 已提供维修闭环：维修池、指派/转派、结果提交（可附图片）、验收/退回、优先级、站内到期提醒与历史，入口 `/maintenance/pool`。目标需求见 [SRS 0.5](docs/SRS.md)，[原项目方案](docs/项目方案.md)保留为背景。
+**已集成 A 的账号/位置/文件能力、B 的报修工作台与 C 的维修闭环；尚非完整需求交付。** A 提供状态接口、Session 登录与 CSRF、账号与配对范围授权、区域/类别/地图标记、受控上传下载；B 提供报修工作台：登录后可在 `/reports` 新建报修，查看自己的工单、补充说明、浏览脱敏摘要、关注和取消关注，AI 建议可选。已具备安全与错误处理、OpenAPI、数据库迁移及回归测试；C 已提供维修闭环：维修池、指派/转派、结果提交（可附图片）、验收/退回、优先级、站内到期提醒与历史，入口 `/maintenance/pool`。目标需求见 [SRS 0.7](docs/SRS.md)，[原项目方案](docs/项目方案.md)保留为背景。
 
 [独立演示](#成员-b-独立演示) · [接口示例](API.md#报修工作台) · [Issue #3](https://github.com/l-library/fixhere/issues/3) · [PR #4](https://github.com/l-library/fixhere/pull/4)
 
 [新建报修](docs/ai4se/evidence/reporting-form.png) · [AI 草稿与查重](docs/ai4se/evidence/reporting-ai.png) · [我的工单](docs/ai4se/evidence/reporting-mine.png) · [详情与沟通](docs/ai4se/evidence/reporting-detail.png) · [手机端附件](docs/ai4se/evidence/reporting-photos-mobile.png)
 
-截图由 [Playwright 测试](frontend/e2e/reporting.spec.ts) 使用虚构工单和模拟模型响应生成。
+以上截图由 [Playwright 测试](frontend/e2e/reporting.spec.ts) 使用虚构工单和模拟模型响应生成；[报修地图](docs/ai4se/evidence/reporting-map.png)、[手机地图](docs/ai4se/evidence/reporting-map-mobile.png)和[公开故障详情](docs/ai4se/evidence/reporting-public-detail.png)来自隔离库的[真实链路测试](frontend/e2e/identity-reporting.spec.ts)，地图及工单均为虚构测试数据。
 
 ## 技术结构
 
@@ -24,19 +24,21 @@
 
 ## 维修闭环
 
-- 系统管理员可从首页、报修页和管理页顶部进入“账号与职责”“区域与地图”。账号页用中文展示职责、配对维修范围和管理区域，支持创建、启停、替换范围，并配置维修人员在办数量上限；区域页支持新增、修改、清空背景说明，以及在地图上点击或用方向键定位区域标记。非系统管理员打开管理页会看到原因和返回首页入口。系统管理职责本身不授予工单读取或维修权限。
+- 系统管理员可从首页、报修页和管理页顶部进入“账号与职责”“区域与地图”。账号页用中文展示职责，仅在选择对应职责时展示配对维修范围或管理区域，支持创建、启停、替换范围，并配置维修人员在办数量上限；区域页支持新增、修改、清空背景说明，以及在地图上点击或用方向键定位区域标记。非系统管理员打开管理页会看到原因和返回首页入口。系统管理职责本身不授予工单读取或维修权限。
 - 维修人员进入 `/maintenance/pool` 领取，或在 `/maintenance/assigned` 提交维修说明与可选图片；区域管理员在 `/maintenance/managed` 指派/转派及调整优先级。报修人在自己的工单详情点击“维修进度与验收”，通过或说明原因退回；每轮结果及其图片与事件独立保留，退回再提交不覆盖旧结果。
 - 领取、指派/转派共用真实在办计数，计入处理中和待验收。按配置 → 有序账号 → 区域 → 类别 → 工单行锁协调，锁后重验范围、引用、版本和上限；结果提交人不能自验收，系统管理职责不自动获得工单权限。结果图片先经 `POST /files` 上传，再在提交结果时绑定；沿用单张 50 MiB、最多 5 张且合计 100 MiB 及 JPEG/PNG/WebP 限制。上传或绑定失败会回滚本轮写入并保留文字输入，可清除图片后仅提交文字。
-- 详情与历史只在对应结果展示附件，下载复用工单读取权限；关注者、无关账号及停用账号不可下载。系统提供站内到期提醒，入口 `/maintenance/reminders` 和顶部提醒标记：待领取提交满 1 小时后每 1 小时提醒本区域管理员；处理中自最近一次领取/指派/转派/退回满 4 小时后每 2 小时提醒当前仍具维修职责及对应区域/类别配对范围的处理人与本区域管理员；待验收自结果提交满 24 小时后每 24 小时提醒报修人与本区域管理员。提醒按当前阶段、权限和有效引用动态计算，不发送邮件/短信、不持久化通知记录，也不自动关闭工单。
+- 详情与历史只在对应结果展示附件，下载复用工单读取权限；关注者、无关账号及停用账号不可下载。系统提供站内到期提醒，入口 `/reminders` 和顶部提醒标记（原 `/maintenance/reminders` 重定向兼容）：待领取提交满 1 小时后每 1 小时提醒本区域管理员；处理中自最近一次领取/指派/转派/退回满 4 小时后每 2 小时提醒当前仍具维修职责及对应区域/类别配对范围的处理人与本区域管理员；待验收自结果提交满 24 小时后每 24 小时提醒报修人与本区域管理员。提醒按当前阶段、权限和有效引用动态计算，不发送邮件/短信、不持久化通知记录，也不自动关闭工单。
 - [Issue #6](https://github.com/l-library/fixhere/issues/6) · [Issue #10](https://github.com/l-library/fixhere/issues/10) · [实现判断与验证](docs/ai4se/C-IMP-005-repair-attachments.md) · [到期提醒验证](docs/ai4se/C-IMP-006-reminders.md) · [交付记录](docs/ai4se/C-DEL-001-delivery.md) · [桌面截图](docs/ai4se/evidence/c-text-workflow-desktop.png) · [手机截图](docs/ai4se/evidence/c-text-workflow-mobile.png)；自动测试不替代人工验收。截图来自隔离库的真实 A/B/C 浏览器测试，使用虚构账号与工单，不调用 AI。
 
 ## 报修联调
 
 - [ReportDirectory](backend/src/main/java/com/fixhere/tickets/ReportDirectory.java) 已由 A 的 `IdentityReportDirectory` 适配当前有效账号、区域、类别、维修资格配对和管理区域；系统管理职责不自动扩大工单权限。提交在事务内按[协作契约](docs/ac-contract.md)先锁账号并重验身份，再调用 `lockActiveReferences` 依次锁区域和类别。未登录或账号停用返回 401，生产运行使用真实目录，不再因缺少适配器返回 503。独立演示也通过隔离库中的测试账号与目录行复用这一适配器。
 - 保留主分支 [V2](backend/src/main/resources/db/migration/V2__ticket_core.sql) 的工单、维修结果与事件表，[V3](backend/src/main/resources/db/migration/V3__ticket_comments_and_follows.sql) 增加评论、关注及查重索引，[V5](backend/src/main/resources/db/migration/V5__ticket_attachments.sql) 增加共享工单附件绑定表；V4 保留 A 的身份/位置/文件表。文件服务支持 JPEG/PNG/WebP，按实际内容解码并校验像素上限；报修、评论与维修结果按各自权限绑定并读取附件。
-- [Issue #9](https://github.com/l-library/fixhere/issues/9) 的报修和补充说明每次最多可附 5 张 JPEG、PNG 或 WebP，单张最多 50 MiB，每次合计最多 100 MiB。图片只在提交时上传，失败可重试或移除后提交文字。有完整工单权限的账号可按需预览和下载，关注者只能看到脱敏摘要与进度。
+- [Issue #9](https://github.com/l-library/fixhere/issues/9) 的报修和补充说明每次最多可附 5 张 JPEG、PNG 或 WebP，单张最多 50 MiB，每次合计最多 100 MiB。图片只在提交时上传，失败可重试或移除后提交文字。有完整工单权限的账号可按需预览和下载，公开浏览及关注可查看经规则脱敏的标题、正式描述、具体位置与进度，不开放人员、沟通或附件。
 - **从旧评审版升级** 已执行过 `V2__reporting.sql` 的实验库与共享 V2 不兼容。请保留旧库并另用新库或独立 Compose 项目，例如 `docker compose -p fixhere-v3 --profile app up -d --build --wait`。勿删除卷或改写 Flyway 历史。旧演示请在原启动终端按 Ctrl+C，等待端口释放。新版使用独立目录和数据库，不会迁移或覆盖旧演示数据。如编译目录残留旧报修包或迁移，在 `backend` 执行 `./mvnw clean` 后再构建。
 - AI 使用兼容 Chat Completions 的服务。[同济大学信息办](https://nic.tongji.edu.cn/fwzn/kyfw/rgznfwpt.htm)列出了校内服务与可用模型示例。`.env.example` 预填 `https://agi.tongji.edu.cn/v1`、`DeepSeek-V4.1-Flash` 和 25 秒超时，实际可用模型以本人的校内账号为准。密钥 `FIXHERE_AI_API_KEY` 只交给后端。后端仅在地址、模型和密钥全部配置时才调用 AI，缺少其中任一项时仍可手动报修。[API 约定](API.md)说明了查重边界。
+
+报修页使用圆点选择当前地图的已确认区域，可放大、缩小、还原，放大后通过原生滚动查看；没有地图或地图失败仍可用区域列表报修。AI 入口使用独立输入区，采用草稿前不改变主表单。当前 AI 草稿只整理标题、类别与位置，故障描述改写由 [Issue #17](https://github.com/l-library/fixhere/issues/17) 后续处理，不包含在本轮前端验收范围。创建可选低/普通/高优先级，默认普通；提交后仍由本区域管理员调整。维修工作与报修服务分组，工作标签按职责显示，提醒独立展示。
 
 ### 成员 B 独立演示
 
