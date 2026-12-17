@@ -3,7 +3,7 @@ import { Button, Spin } from 'antd';
 import { LockOutlined, StarOutlined, WarningOutlined } from '@ant-design/icons';
 import { ReportError, reports } from './api';
 import { Link, useLocation } from 'react-router-dom';
-import type { Priority, Status as TicketStatus, TicketSummary } from './types';
+import type { Priority, Status as TicketStatus, TicketListItem, TicketSummary } from './types';
 import bulb from './assets/icons/lightbulb.svg';
 import water from './assets/icons/droplets.svg';
 import door from './assets/icons/door-open.svg';
@@ -14,6 +14,46 @@ import repair from './assets/icons/wrench.svg';
 export const statusLabels = {
   UNCLAIMED: '待领取', IN_PROGRESS: '处理中', PENDING_ACCEPTANCE: '待验收', CLOSED: '已关闭',
 };
+
+type ReminderStatus = Exclude<TicketStatus, 'CLOSED'>;
+const reminderRules: Record<ReminderStatus, { brief: string; repeat: string; recipients: string }> = {
+  UNCLAIMED: {
+    brief: '提交满 1 小时起，每 1 小时提醒区域管理员。', repeat: '每 1 小时', recipients: '区域管理员',
+  },
+  IN_PROGRESS: {
+    brief: '进入当前处理阶段满 4 小时起，每 2 小时提醒当前处理人和区域管理员。',
+    repeat: '每 2 小时', recipients: '当前处理人和区域管理员',
+  },
+  PENDING_ACCEPTANCE: {
+    brief: '当前维修结果提交满 24 小时起，每 24 小时提醒报修人和区域管理员。',
+    repeat: '每 24 小时', recipients: '报修人和区域管理员',
+  },
+};
+
+export function reminderRule(status: TicketStatus) {
+  return status === 'CLOSED' ? undefined : reminderRules[status];
+}
+
+export function ReminderRuleGuide() {
+  return <section className="report-panel reminder-guide" aria-labelledby="reminder-rule-heading">
+    <h2 id="reminder-rule-heading">提醒规则</h2>
+    <p>提醒只作站内提示，不改变工单状态；进入下一阶段后重新计时，已关闭、区域或类别停用或不再有对应职责时不发送提醒。</p>
+    <ul>
+      {(Object.keys(reminderRules) as ReminderStatus[]).map(status => <li key={status}>
+        <Status value={status} /><span>{reminderRules[status].brief}</span>
+      </li>)}
+    </ul>
+  </section>;
+}
+
+export function ReminderHint({ ticket }: { ticket: Pick<TicketListItem, 'status' | 'firstReminderAt'> }) {
+  const rule = reminderRule(ticket.status);
+  if (!rule) return <span className="reminder-hint">已关闭，不再发送到期提醒。</span>;
+  if (!ticket.firstReminderAt) {
+    return <span className="reminder-hint">当前不会发送到期提醒（区域或类别可能已停用）。</span>;
+  }
+  return <span className="reminder-hint">首次提醒：<SubmittedAt value={ticket.firstReminderAt} />；之后{rule.repeat}提醒{rule.recipients}。</span>;
+}
 
 // Icons are presentation only. Valid names and IDs always come from the directory.
 const symbols: [RegExp, string][] = [

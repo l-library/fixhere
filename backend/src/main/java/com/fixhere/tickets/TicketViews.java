@@ -8,6 +8,8 @@ import static com.fixhere.tickets.TicketAttachments.OwnerKind.TICKET;
 import com.fixhere.tickets.ReportDirectory.RepairScope;
 import com.fixhere.tickets.ReportDirectory.Reporter;
 import jakarta.persistence.EntityManager;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -67,11 +69,16 @@ class TicketViews {
                     nameOf(names, result.getSubmittedById()), result.getDescription(), result.getCreatedAt(),
                     attachments.forOwner(REPAIR_RESULT, result.getId()));
         }
+        Timestamp firstReminder = jdbc.sql("select " + ReminderRules.FIRST_REMINDER_AT
+                        + " as first_reminder_at from fixhere.ticket t where t.id = :id")
+                .param("id", t.getId()).query((rs, row) -> rs.getTimestamp("first_reminder_at"))
+                .optional().orElse(null);
+        Instant firstReminderAt = firstReminder == null ? null : firstReminder.toInstant();
         return new TicketDetail(t.getId(), t.getReporterId(), nameOf(names, t.getReporterId()),
                 t.getAreaId(), t.getCategoryId(), t.getTitle(), t.getOriginalDescription(), t.getDescription(),
                 t.getLocationText(), t.getStatus(), t.getPriority(), t.getAssigneeId(),
                 nameOf(names, t.getAssigneeId()), t.getPendingRepairResultId(), t.getVersion(),
-                t.getCreatedAt(), t.getUpdatedAt(), attachments.forOwner(TICKET, t.getId()), pending,
+                t.getCreatedAt(), t.getUpdatedAt(), firstReminderAt, attachments.forOwner(TICKET, t.getId()), pending,
                 viewer.areaName(t.getAreaId()), viewer.categoryName(t.getCategoryId()), canComment(t, viewer));
     }
 

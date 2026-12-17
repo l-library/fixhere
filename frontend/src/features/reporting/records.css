@@ -24,6 +24,7 @@ a.record-row:is(:hover, :focus-visible) { background: #f7f9ff; color: var(--bran
 }
 .record-summary h2 { font-size: 16px; }
 .record-summary p, .record-date { margin: 5px 0 0; font-size: 13px; color: var(--muted); }
+.record-summary .reminder-hint { display: block; margin-top: 5px; }
 .record-date { display: flex; align-items: center; gap: 6px; margin: 0; }
 .record-row .report-status { justify-self: start; margin-left: 8px; }
 .record-chevron { color: #8696b1; font-size: 13px; }
@@ -107,6 +108,9 @@ a.record-row:is(:hover, :focus-visible) { background: #f7f9ff; color: var(--bran
 .record-reply > div > span { color: var(--muted); font-size: 13px; }
 .record-reply [role=alert] { color: #a33429; font-size: 14px; }
 .record-reply .ant-btn { min-height: 40px; padding-inline: 20px; }
+.reminder-hint { color: var(--muted); font-size: 13px; line-height: 1.6; }
+.work-list .reminder-hint { flex-basis: 100%; }
+.record-overview dd .reminder-hint { display: inline-block; }
 
 .record-filters { border-bottom: 1px solid var(--line); padding: 16px 26px; font-size: 14px; }
 .filter-toolbar, .filter-toolbar label, .record-filters fieldset, .record-filters fieldset label, .filter-dates { display: flex; align-items: center; gap: 8px; }

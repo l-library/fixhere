@@ -3,7 +3,7 @@ import { ArrowLeftOutlined, ArrowRightOutlined, ClockCircleOutlined, Environment
   FileTextOutlined, RightOutlined, StarOutlined } from '@ant-design/icons';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { reports } from './api';
-import { CategoryIcon, FollowButton, Load, PriorityLabel, Status, SubmittedAt } from './shared';
+import { CategoryIcon, FollowButton, Load, PriorityLabel, ReminderHint, Status, SubmittedAt } from './shared';
 import { TicketFilters } from './TicketFilters';
 import { Conversation } from './Conversation';
 import { ReportPhotoLinks } from './ReportPhotos';
@@ -42,6 +42,7 @@ function RecordRow({ item, label }: { item: TicketListItem | TicketSummary; labe
       <div className="record-summary">
         <h2>{label || name}</h2>
         {label && <p><EnvironmentOutlined aria-hidden /> {name}</p>}
+        {'firstReminderAt' in item && <ReminderHint ticket={item} />}
       </div>
       <div className="record-date"><ClockCircleOutlined aria-hidden /><SubmittedAt value={item.createdAt} /></div>
       <PriorityLabel value={item.priority} />
@@ -176,6 +177,7 @@ export function MyReport() {
                 <dt>处理顺序</dt><dd><PriorityLabel value={ticket.priority} /></dd>
                 <dt>提交时间</dt><dd><SubmittedAt value={ticket.createdAt} /></dd>
                 <dt>最近更新</dt><dd><SubmittedAt value={ticket.updatedAt} /></dd>
+                <dt>到期提醒</dt><dd><ReminderHint ticket={ticket} /></dd>
                 <dt>故障地点</dt><dd>{ticket.areaName} · {ticket.locationText}</dd>
                 <dt>故障描述</dt><dd>{ticket.description}</dd>
                 {ticket.attachmentIds.length > 0 && <>

@@ -4,7 +4,7 @@ import { useCallback, useState } from 'react';
 import { Button } from 'antd';
 import { Link } from 'react-router-dom';
 import { reports } from '../reporting/api';
-import { Load, Status, SubmittedAt, statusLabels } from '../reporting/shared';
+import { Load, ReminderRuleGuide, Status, SubmittedAt, reminderRule, statusLabels } from '../reporting/shared';
 import type { Page, Reminder } from '../reporting/types';
 
 function repeatLabel(minutes: number) {
@@ -19,7 +19,9 @@ export function Reminders() {
   return <>
     <div className="page-heading">
       <h1>到期提醒</h1>
+      <p>仅列出已达到当前阶段提醒时间的工单；提醒不改变工单状态。</p>
     </div>
+    <ReminderRuleGuide />
     <Load<Page<Reminder>> key={page} load={load}>{data => data.items.length ? <>
       <ul className="reminder-list">{data.items.map(item => <li key={item.ticketId}>
         <div className="reminder-heading">
@@ -29,6 +31,7 @@ export function Reminders() {
         <p>{item.areaName} · {item.categoryName}</p>
         <p>进入{statusLabels[item.status]}阶段：<SubmittedAt value={item.stageStartedAt} /></p>
         <p>首次提醒：<SubmittedAt value={item.firstReminderAt} /> · {repeatLabel(item.repeatMinutes)}提醒</p>
+        <p>提醒对象：{reminderRule(item.status)?.recipients ?? '—'}</p>
         <Link className="reminder-action" to={`/maintenance/tickets/${item.ticketId}`}>查看并处理工单</Link>
       </li>)}</ul>
       {data.totalPages > 1 && <nav className="records-pagination" aria-label="提醒分页">
@@ -38,6 +41,7 @@ export function Reminders() {
       </nav>}
     </> : <section className="report-panel reminder-empty">
       <h2>目前没有到期提醒</h2>
+      <p>达到提醒时间的工单才会显示在这里；未到时间或不再符合条件的工单不会出现。</p>
     </section>}</Load>
   </>;
 }

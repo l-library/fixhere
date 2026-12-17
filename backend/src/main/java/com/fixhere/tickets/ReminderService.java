@@ -61,36 +61,21 @@ class ReminderService {
                 with reminder_source as (
                   select t.id, t.title, t.status, t.reporter_id, t.assignee_id,
                          a.name as area_name, c.name as category_name,
-                         case
-                           when t.status='UNCLAIMED' then t.created_at
-                           when t.status='IN_PROGRESS' then coalesce((
-                             select max(e.occurred_at) from fixhere.ticket_event e
-                             where e.ticket_id=t.id
-                               and e.type in ('CLAIMED', 'ASSIGNED', 'REASSIGNED', 'REJECTED')
-                           ), t.created_at)
-                           when t.status='PENDING_ACCEPTANCE' then r.created_at
-                         end as stage_started
+                         %s as stage_started,
+                         %s as first_reminder_at
                   from fixhere.ticket t
                   join fixhere.area a on a.id=t.area_id and a.enabled
                   join fixhere.repair_category c on c.id=t.category_id and c.enabled
                   left join fixhere.repair_result r on r.id=t.pending_repair_result_id
                   where %s
-                ), reminders as (
-                  select reminder_source.*,
-                         stage_started + case status
-                           when 'UNCLAIMED' then interval '1 hour'
-                           when 'IN_PROGRESS' then interval '4 hours'
-                           when 'PENDING_ACCEPTANCE' then interval '24 hours'
-                         end as first_reminder_at
-                  from reminder_source
                 )
-                """.formatted(visibility);
+                """.formatted(ReminderRules.STAGE_STARTED, ReminderRules.FIRST_REMINDER_AT, visibility);
         String due = " where stage_started is not null and first_reminder_at <= :now";
-        long total = jdbc.sql(base + "select count(*) from reminders" + due)
+        long total = jdbc.sql(base + "select count(*) from reminder_source" + due)
                 .params(values).query(Long.class).single();
         var items = jdbc.sql(base + """
                 select id, title, area_name, category_name, status, stage_started, first_reminder_at
-                from reminders
+                from reminder_source
                 """ + due + " order by first_reminder_at asc, id asc limit :size offset :start")
                 .params(values).param("size", size).param("start", start)
                 .query((rs, row) -> {

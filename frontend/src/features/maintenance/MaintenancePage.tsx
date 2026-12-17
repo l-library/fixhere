@@ -9,7 +9,7 @@ import { Conversation } from '../reporting/Conversation';
 import { ReportPhotoLinks } from '../reporting/ReportPhotos';
 import { ReportHeader } from '../reporting/ReportHeader';
 import { TicketFilters } from '../reporting/TicketFilters';
-import { Load, PriorityLabel, Status, statusLabels, SubmittedAt } from '../reporting/shared';
+import { Load, PriorityLabel, ReminderHint, Status, statusLabels, SubmittedAt } from '../reporting/shared';
 import type { Page } from '../reporting/types';
 import { maintenance, type Event, type Result, type WorkView } from './api';
 import { AttachmentLinks } from './AttachmentLinks';
@@ -39,6 +39,7 @@ function WorkList({ view }: { view: WorkView }) {
         <ul>{data.items.map(ticket => <li key={ticket.id}>
           <Link to={`/maintenance/tickets/${ticket.id}`}>{ticket.title}</Link>
           <span>{ticket.areaName} · {ticket.categoryName}</span><Status value={ticket.status} /><PriorityLabel value={ticket.priority} />
+          <ReminderHint ticket={ticket} />
         </li>)}</ul>
         <nav aria-label="维修工单分页">
           {data.page > 0 && <Link to={next(data.page - 1)}>上一页</Link>}
@@ -103,6 +104,7 @@ function WorkDetail() {
           <dt>报修人</dt><dd>{ticket.reporterName}</dd>
           <dt>当前处理人</dt><dd>{ticket.assigneeName ?? '尚未分配'}</dd>
           <dt>最近更新</dt><dd><SubmittedAt value={ticket.updatedAt} /></dd>
+          <dt>到期提醒</dt><dd><ReminderHint ticket={ticket} /></dd>
           {ticket.pendingRepairResult && <><dt>当前待验收结果</dt><dd>
             {ticket.pendingRepairResult.description}
             <AttachmentLinks ticketId={ticket.id} fileIds={ticket.pendingRepairResult.attachmentIds} />

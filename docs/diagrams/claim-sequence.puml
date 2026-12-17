@@ -2,7 +2,7 @@
 !theme plain
 skinparam defaultFontName SansSerif
 skinparam shadowing false
-title FixHere — 并发领取（目标事务语义，SRS 0.8）
+title FixHere — 并发领取（目标事务语义，SRS 0.9）
 actor "维修人员 A" as A
 actor "维修人员 B" as B
 participant "Controller / Service" as API

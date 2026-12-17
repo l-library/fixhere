@@ -52,7 +52,12 @@ describe('到期提醒', () => {
     expect(await screen.findByRole('heading', { name: '到期提醒' })).toBeVisible();
     expect(await screen.findByRole('link', { name: '走廊照明闪烁' }))
       .toHaveAttribute('href', '/maintenance/tickets/ticket-1');
-    expect(screen.getByText(/每 2 小时提醒/)).toBeVisible();
+    expect(screen.getByRole('heading', { name: '提醒规则' })).toBeVisible();
+    expect(screen.getByText('提交满 1 小时起，每 1 小时提醒区域管理员。')).toBeVisible();
+    expect(screen.getByText('进入当前处理阶段满 4 小时起，每 2 小时提醒当前处理人和区域管理员。')).toBeVisible();
+    expect(screen.getByText('当前维修结果提交满 24 小时起，每 24 小时提醒报修人和区域管理员。')).toBeVisible();
+    expect(screen.getAllByText(/每 2 小时提醒/)).toHaveLength(2);
+    expect(screen.getByText('提醒对象：当前处理人和区域管理员')).toBeVisible();
     expect(screen.getByRole('link', { name: '查看并处理工单' }))
       .toHaveAttribute('href', '/maintenance/tickets/ticket-1');
   });
@@ -63,5 +68,7 @@ describe('到期提醒', () => {
     } satisfies Page<Reminder>);
     render(<MemoryRouter><Reminders /></MemoryRouter>);
     expect(await screen.findByRole('heading', { name: '目前没有到期提醒' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: '提醒规则' })).toBeVisible();
+    expect(screen.getByText('达到提醒时间的工单才会显示在这里；未到时间或不再符合条件的工单不会出现。')).toBeVisible();
   });
 });

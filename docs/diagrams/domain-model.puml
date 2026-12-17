@@ -6,7 +6,7 @@ skinparam classAttributeIconSize 0
 skinparam nodesep 45
 skinparam ranksep 55
 hide methods
-title FixHere — 核心概念模型（SRS 0.8，非数据库 DDL）
+title FixHere — 核心概念模型（SRS 0.9，非数据库 DDL）
 class Account {
   id: UUID
   enabled: boolean
@@ -152,6 +152,7 @@ note right of Ticket
   区域/类别停用：保留状态、处理人与结果指针
   禁止新报修、新增分配及状态流转，不新增状态
   既有在办记录仍计数
+  到期提醒与 firstReminderAt 为只读派生，不持久化
 end note
 note bottom of RepairResult
   每次提交独立结果，只追加不覆盖
