@@ -137,6 +137,22 @@ class FileStorageServiceTest {
     }
 
     @Test
+    void cleanupLocksInTheSameUuidOrderAsBindingNotCandidateAgeOrder() {
+        UUID low = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        UUID high = UUID.fromString("80000000-0000-0000-0000-000000000002");
+        when(identity.currentHasRole(com.fixhere.identity.Role.SYSTEM_ADMIN)).thenReturn(true);
+        when(files.findExpiredUnboundIds(any())).thenReturn(List.of(high, low));
+        when(files.lockOne(low)).thenReturn(java.util.Optional.empty());
+        when(files.lockOne(high)).thenReturn(java.util.Optional.empty());
+
+        assertThat(service.cleanupExpired()).isZero();
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(files);
+        order.verify(files).lockOne(low);
+        order.verify(files).lockOne(high);
+    }
+
+    @Test
     void requireBindableLocksRowAndRejectsForeignOrAlreadyBoundFiles() {
         UUID uploader = UUID.randomUUID();
         UUID fileId = UUID.randomUUID();

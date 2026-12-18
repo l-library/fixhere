@@ -8,9 +8,10 @@
 2. 会话失效方案取舍：不枚举并失效所有 `HttpSession`（分布式下不可靠、实现重），改为给 `account` 增加 `credentials_version`（迁移 V6）。登录时把版本写入 `AccountPrincipal`，安全过滤链每次请求比对 principal 版本与数据库当前版本，不一致即 401。改密/重置在同一事务内 `changePassword()` 递增版本，旧 Session 自然全部失效，包括发起改密的那个。
 3. 口令策略：建号仍要求 ≥8 字符；自助改密与管理员重置统一要求 8–64 位且不与当前口令相同（`PasswordEncoder.matches`），不引入复杂度规则、失败锁定、邮件/短信。自助改密验当前口令，管理员重置不验目标口令但不能改自己（账号管理无改自己口令入口，走自助）。
 4. 文件配额：只统计 `bound=false` 的未绑定文件（按 uploader），上限 20 张 / 200 MiB；上传时先 `cleanupExpiredForUploader`，再用标量 `sumUnboundBytes`/`countUnbound` 校验余量，失败不留半上传。已绑定文件属业务记录，不计入、不清理。
-5. 清理：`findExpiredUnboundIds` 按 `(created_at, id)` 稳定排序取候选，逐行 `lockOne`（PESSIMISTIC_WRITE）后**复查** `bound=false` 且 `createdAt < cutoff`（now − 7 天）才删除行；物理字节通过 `afterCommit` 回调删除，避免事务回滚后元数据与字节不一致。管理员 `POST /files/cleanup` 先锁账号行再锁文件行，遵循既有「账号先于文件」锁序。
+5. 清理：`findExpiredUnboundIds` 按 `(created_at, id)` 取候选，共用删除路径 `deleteExpired` 在加锁前按 UUID 字符串升序重排，与 `bindFiles` 一致；逐行 `lockOne`（PESSIMISTIC_WRITE）后**复查** `bound=false` 且 `createdAt < cutoff`（now − 7 天）才删除行；物理字节通过 `afterCommit` 回调删除，避免事务回滚后元数据与字节不一致。管理员 `POST /files/cleanup` 先锁账号行再锁文件行，遵循既有「账号先于文件」锁序。
 6. 地图专属限制放在 `LocationService.uploadMap`（已要求系统管理员）：先 `lockOne` 文件行，拒绝已绑定与 >10 MiB；4000 万像素在上传时统一校验，不重复解码。
 7. AI 判断：不改 V1–V5 迁移，新增 V6；`AccountPrincipal` 保留旧 4 参数构造以兼容 B/C 测试夹具，不改队友模块。
+8. PR #22 本地审查修正（实现判断待评审）：BCrypt 的 72 UTF-8 字节上限不能覆盖既定的 8–64 位口令规则，不能只拒绝中文口令或截断。复用已有 Spring Security `DelegatingPasswordEncoder`，新口令用 `{pbkdf2@SpringSecurity_v5_8}`（PBKDF2-HMAC-SHA256、16 字节随机盐、310000 次迭代），旧的无前缀 BCrypt 哈希仍可验证；不新增依赖、不改表、不批量重写旧哈希。重置成功统一为 204 无响应体，后端拒绝本人重置，前端隐藏本人按钮。并发复现表明仅有稳定候选顺序不足以防止死锁，清理必须与绑定使用相同文件锁序。均为落实 SRS 1.0 AC-22/AC-23，不改变需求或升版。
 
 ## 团队决定
 

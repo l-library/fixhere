@@ -88,6 +88,9 @@ public class AccountAdminService {
         UUID adminId = identity.requireCurrentAccountId();
         identity.lockAccountsForUpdate(java.util.List.of(adminId, accountId));
         requireAdmin();
+        if (adminId.equals(accountId)) {
+            throw invalid("Use self-service password change to change your own password.");
+        }
         Account account = findAccount(accountId);
         validateNewPassword(newPassword, account);
         account.changePassword(encoder.encode(newPassword));
