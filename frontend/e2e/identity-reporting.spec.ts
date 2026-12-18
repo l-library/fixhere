@@ -169,7 +169,7 @@ test('real login, reporting and disabled-session protection work across A and B'
     expect((await page.request.get(`/api/v1/tickets/${ticket.id}`)).status()).toBe(404);
     await page.goto(`/reports/summaries/${ticket.id}`);
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
-    await expect(page.getByText('照明持续闪烁，需要检查。'.normalize('NFKC'), { exact: true })).toBeVisible();
+    await expect(page.getByText('照明持续闪烁，需要检查。', { exact: true })).toBeVisible();
     await expect(page.getByText(`${area.name} · 二楼走廊`, { exact: true })).toBeVisible();
     await expect(page.getByText('隔离测试普通账号', { exact: true })).toHaveCount(0);
     await expect(page.getByLabel('补充说明')).toHaveCount(0);

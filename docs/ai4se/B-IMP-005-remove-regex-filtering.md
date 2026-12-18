@@ -21,4 +21,5 @@ AI 建议区分内容筛选与结构、权限校验。用户明确要求删除 A
 - [DuplicateMatchingTest](../../backend/src/test/java/com/fixhere/tickets/DuplicateMatchingTest.java) 覆盖否定、词表外描述、长文本、设施编号和房间方向保留；[ReportFlowIT](../../backend/src/test/java/com/fixhere/tickets/ReportFlowIT.java) 覆盖公开列表/详情/匹配摘要一致、不扩大字段和权限、取消关键词排序后的候选上限。
 - `frontend/npm test`：128 项通过；`frontend/npm run build`：类型检查及构建通过，仍有大体积 chunk 提示。当前环境为 Node 26.15.0，尚未在项目约定的 Node 24 下复测。
 - 两张受影响的 PUML 已用 `plantuml -tsvg -charset UTF-8` 重新生成 SVG。
-- 未调用真实模型，未运行浏览器端到端检查。用户已确认本轮修改验收通过；真实提交关联留待阶段整理。
+- PR #24 的浏览器 CI 暴露出一条遗漏的旧 NFKC 断言：[identity-reporting.spec.ts](../../frontend/e2e/identity-reporting.spec.ts) 仍期待中文逗号转成半角。已改为精确断言原文，不恢复已取消的归一化，也不放宽为模糊匹配。独立 Compose 项目、随机凭据和全新卷中执行 `CI=true npm run test:e2e -- --workers=1`，7 项浏览器测试全部通过；使用本地 Node 26，远程 Node 24 的修复后 CI 尚待重跑。
+- 未调用真实模型。原功能改动已获用户验收；本次只同步与该契约一致的浏览器断言。真实提交关联留待阶段整理。
