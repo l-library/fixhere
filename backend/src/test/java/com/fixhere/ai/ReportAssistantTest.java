@@ -137,24 +137,25 @@ class ReportAssistantTest {
 
     @Test
     void completeAnswerUsesSentOffsetsAndIgnoresAnswerOrder() {
-        var hidden = new Candidate(UUID.randomUUID(), "联系李老师", "二楼");
+        var contact = new Candidate(UUID.randomUUID(), "联系李老师", "二楼");
         var second = new Candidate(new UUID(99, 4003), "水管渗水", "二楼");
         var different = new Candidate(new UUID(7, 101), "水管漏水", "三楼");
         matches = """
-                {"decisions":[{"candidate":1,"decision":"SAME_FIXTURE"},
-                              {"candidate":2,"decision":"SAME_FIXTURE"},
+                {"decisions":[{"candidate":2,"decision":"SAME_FIXTURE"},
+                              {"candidate":3,"decision":"SAME_FIXTURE"},
+                              {"candidate":1,"decision":"DIFFERENT"},
                               {"candidate":0,"decision":"SAME_LOCATION_AND_FAULT"}]}
                 """;
-        var result = completeAssistant().matchOnly("水管漏水", "二楼", CANDIDATE, hidden, second, different);
+        var result = completeAssistant().matchOnly("水管漏水", "二楼", CANDIDATE, contact, second, different);
         assertThat(result.available()).isTrue();
-        assertThat(result.trace().sent()).containsExactly(0, 2, 3);
-        assertThat(result.trace().decisions()).extracting(Decision::candidate).containsExactly(0, 1, 2);
+        assertThat(result.trace().sent()).containsExactly(0, 1, 2, 3);
+        assertThat(result.trace().decisions()).extracting(Decision::candidate).containsExactly(0, 1, 2, 3);
         assertThat(result.matches()).extracting(Match::ticketId).containsExactly(CANDIDATE.id(), second.id(), different.id());
         assertThat(requests).singleElement().satisfies(json -> {
-            assertThat(json).doesNotContain("老师", second.id().toString(), "decision");
+            assertThat(json).contains("联系李老师").doesNotContain(second.id().toString(), "decision");
             var candidates = mapper.readTree(json).get("candidates");
-            assertThat(candidates.size()).isEqualTo(3);
-            for (int i = 0; i < 3; i++) assertThat(candidates.get(i).get("candidate").intValue()).isEqualTo(i);
+            assertThat(candidates.size()).isEqualTo(4);
+            for (int i = 0; i < 4; i++) assertThat(candidates.get(i).get("candidate").intValue()).isEqualTo(i);
         });
     }
 
@@ -202,19 +203,20 @@ class ReportAssistantTest {
     }
 
     @Test
-    void keepsProviderOrderAcrossWithheldCandidates() {
+    void keepsProviderOrderWithoutWithholdingCandidates() {
         var a = new Candidate(new UUID(9, 23), "水管漏水", "三楼");
         var privateItem = new Candidate(UUID.randomUUID(), "联系李老师", "二楼");
         var b = new Candidate(new UUID(1, 5001), "水管漏水", "二楼");
         matches = """
-                {"matches":[{"candidate":1,"reason":"SAME_FIXTURE"},{"candidate":0,"reason":"SAME_FIXTURE"}]}
+                {"matches":[{"candidate":2,"reason":"SAME_FIXTURE"},{"candidate":0,"reason":"SAME_FIXTURE"}]}
                 """;
         var result = assistant("test-key", Duration.ofSeconds(2)).matchOnly("漏水", "二楼", a, privateItem, b);
         assertThat(result.matches()).extracting(Match::ticketId).containsExactly(b.id(), a.id());
-        assertThat(result.trace().sent()).containsExactly(0, 2);
-        assertThat(result.trace().provider()).extracting(Selection::candidate).containsExactly(1, 0);
+        assertThat(result.trace().sent()).containsExactly(0, 1, 2);
+        assertThat(result.trace().provider()).extracting(Selection::candidate).containsExactly(2, 0);
         assertThat(result.trace().toString()).doesNotContain("老师", "漏水", b.id().toString());
-        assertThat(requests).singleElement().satisfies(body -> assertThat(body).doesNotContain("老师", b.id().toString()));
+        assertThat(requests).singleElement().satisfies(body -> assertThat(body)
+                .contains("联系李老师").doesNotContain(b.id().toString()));
     }
 
     @ParameterizedTest
@@ -233,14 +235,14 @@ class ReportAssistantTest {
     }
 
     @Test
-    void matchOnlySendsOneSanitizedRequestAndKeepsUnavailableDistinctFromNoHits() {
+    void matchOnlySendsOneUnfilteredRequestAndKeepsUnavailableDistinctFromNoHits() {
         var assistant = assistant("test-key", Duration.ofSeconds(2));
         matches = "{\"matches\":[]}";
         var result = assistant.matchOnly("联系人张三，水管漏水", "511教室", CANDIDATE);
         assertThat(result.available()).isTrue();
         assertThat(result.matches()).isEmpty();
         assertThat(requests).singleElement().satisfies(body -> assertThat(body)
-                .contains("candidates", "水管漏水", "511教室").doesNotContain("张三", "categories", "test-key"));
+                .contains("candidates", "联系人张三，水管漏水", "511教室").doesNotContain("categories", "test-key"));
 
         matches = "{\"matches\":[{\"candidate\":1,\"reason\":\"SAME_FIXTURE\"}]}";
         var invalid = assistant.matchOnly("水管漏水", "511教室", CANDIDATE);
@@ -263,7 +265,8 @@ class ReportAssistantTest {
             assertThat(mapper.readTree(body).path("candidates").size()).isEqualTo(2);
             assertThat(body).startsWith("{\"report\":{\"description\":")
                     .contains("\"candidates\":[{\"description\":");
-            assertThat(body).doesNotContain("小李", "categories", second.id().toString(), CANDIDATE.id().toString());
+            assertThat(body).contains("联系人小李")
+                    .doesNotContain("categories", second.id().toString(), CANDIDATE.id().toString());
         });
         org.assertj.core.api.Assertions.assertThatIllegalArgumentException().isThrownBy(
                 () -> assistant.matchOnly("漏水", "二楼", new Candidate[21]));
@@ -272,31 +275,39 @@ class ReportAssistantTest {
 
     @Test
     void mapsOnlyServerSelectedIdsAndSeparatesDraftFromDuplicateEvidence() {
-        var sensitive = new Candidate(UUID.randomUUID(), "学号12345678", "北门");
-        var result = suggest("只有四层，电话0755-12345678", sensitive, CANDIDATE);
+        var contact = new Candidate(UUID.randomUUID(), "学号12345678", "北门");
+        matches = "{\"matches\":[{\"candidate\":1,\"reason\":\"SAME_FIXTURE\"}]}";
+        var result = suggest("只有四层，电话0755-12345678", contact, CANDIDATE);
         assertThat(result.available()).isTrue();
         assertThat(result.matchingAvailable()).isTrue();
         assertThat(result.draft()).isEqualTo(new Draft("水管漏水", CATEGORY.id(), "511教室", DESCRIPTION));
         assertThat(result.locationHint()).contains("511教室", "请核对");
         assertThat(result.matches()).extracting(Match::ticketId).containsExactly(CANDIDATE.id());
         assertThat(requests).hasSize(2).allSatisfy(request -> assertThat(request)
-                .doesNotContain("张三", "138", "student@", "12345678", "北门", "test-key",
-                        CATEGORY.id().toString(), CANDIDATE.id().toString()));
-        assertThat(requests).anySatisfy(request -> assertThat(request).contains("只有四层").doesNotContain("水管漏水"));
-        assertThat(requests).anySatisfy(request -> assertThat(request).contains("水管漏水").doesNotContain("只有四层"));
+                .contains("联系人张三", "１３８-００００-００００", "student@example.test")
+                .doesNotContain("test-key", CATEGORY.id().toString(), CANDIDATE.id().toString(), contact.id().toString()));
+        assertThat(requests).anySatisfy(request -> assertThat(request).contains("只有四层，电话0755-12345678")
+                .doesNotContain("水管漏水", "学号12345678", "北门"));
+        assertThat(requests).anySatisfy(request -> assertThat(request).contains("水管漏水", "学号12345678", "北门")
+                .doesNotContain("只有四层"));
     }
 
     @Test
-    void redactsLabeledContactsAndShortIdsInBothProviderRequestsWithoutErasingRooms() {
+    void preservesInputTextOptionsAndAllCandidatesInProviderRequests() {
         String description = "305 门口，找小李，找张同学，工号1234，学号５６７８，微\u200b信: luo_x，值班员王明，name: TestName";
-        var input = new Input(description, "东侧，刘师傅，@repair_user", "教学楼", "一楼，负责人赵六",
-                List.of(CATEGORY), List.of(CANDIDATE, new Candidate(UUID.randomUUID(), "找小陈", "西门")));
+        var input = new Input(description, "东侧，刘师傅，@repair_user", "教学楼，电话分机１２３４", "一楼，负责人赵六",
+                List.of(new Option(CATEGORY.id(), "手机充电设施")),
+                List.of(CANDIDATE, new Candidate(UUID.randomUUID(), "找小陈", "西门")));
         assistant("test-key", Duration.ofSeconds(2)).suggest(input);
-        assertThat(requests).hasSize(2).allSatisfy(request -> assertThat(request)
-                .contains("305 门口", "东侧")
-                .doesNotContain("小李", "张同学", "1234", "5678", "luo_x", "王明", "TestName",
-                        "刘师傅", "repair_user", "赵六", "小陈", "西门"));
-        assertThat(ReportAssistant.redact("305门口，工号1234，找小李")).contains("305门口").doesNotContain("1234", "小李");
+        assertThat(requests).hasSize(2).allSatisfy(request -> {
+            var report = mapper.readTree(request).get("report");
+            assertThat(report.get("description").stringValue()).isEqualTo(description);
+            assertThat(report.get("locationText").stringValue()).isEqualTo(input.locationText());
+        });
+        assertThat(requests).anySatisfy(request -> assertThat(request)
+                .contains(input.areaName(), input.areaBackground(), "手机充电设施").doesNotContain("找小陈"));
+        assertThat(requests).anySatisfy(request -> assertThat(request)
+                .contains("找小陈", "西门").doesNotContain(input.areaBackground()));
     }
 
     @Test
@@ -329,15 +340,13 @@ class ReportAssistantTest {
     }
 
     @Test
-    void rejectsMissingBlankOversizedOrUnsafeDescriptions() {
+    void rejectsMissingBlankOversizedOrNonTextDescriptions() {
         var assistant = assistant("test-key", Duration.ofSeconds(2));
         var request = input("", CANDIDATE);
         for (String invalid : List.of(
                 DRAFT.replace("\"description\":\"" + DESCRIPTION + "\",", ""),
                 DRAFT.replace(DESCRIPTION, "  "),
                 DRAFT.replace(DESCRIPTION, "灯".repeat(5001)),
-                DRAFT.replace(DESCRIPTION, "联系人张三"),
-                DRAFT.replace(DESCRIPTION, "漏水[已隐去]"),
                 DRAFT.replace("\"description\":\"" + DESCRIPTION + "\"", "\"description\":null"))) {
             draft = invalid;
             var result = assistant.suggest(request);
@@ -345,6 +354,15 @@ class ReportAssistantTest {
             assertThat(result.matchingAvailable()).isTrue();
             assertThat(result.matches()).hasSize(1);
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"电话线路断了", "手机充电插座松动", "请找维修工具检查门锁", "联系人张三，１３８００００１２３４", "漏水[已隐去]"})
+    void acceptsDraftTextWithoutContentFiltering(String content) {
+        draft = DRAFT.replace("水管漏水", content).replace(DESCRIPTION, content);
+        var result = suggest("", CANDIDATE);
+        assertThat(result.draft()).isEqualTo(new Draft(content, CATEGORY.id(), "511教室", content));
+        assertThat(result.matchingAvailable()).isTrue();
     }
 
     @ParameterizedTest

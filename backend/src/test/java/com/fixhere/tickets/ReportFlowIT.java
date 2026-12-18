@@ -267,7 +267,7 @@ class ReportFlowIT {
         assertThat(summary.get("title").stringValue()).contains("私人标题");
         assertThat(summary.get("description").stringValue()).contains("灯");
         assertThat(summary.get("locationText").stringValue()).contains("305 门口");
-        assertThat(summary.toString()).doesNotContain("13800000000", "alice", "工号1234", "误填", "修好了");
+        assertThat(summary.toString()).doesNotContain(ORIGINAL, "修好了");
     }
 
     @Test
@@ -350,7 +350,7 @@ class ReportFlowIT {
     }
 
     @Test
-    void listDetailAndMatchesExposeTheSameRedactedPublicFields() throws Exception {
+    void listDetailAndMatchesExposeTheSameUnfilteredPublicFields() throws Exception {
         var input = form(HALL);
         input.put("title", "私人标题 13800000000");
         input.put("description", "灯管没在闪，开关松动，电话13800000000");
@@ -366,9 +366,9 @@ class ReportFlowIT {
         assertThat(List.of(list.at("/items/0"), detail, suggestion.at("/matches/0/ticket")))
                 .allSatisfy(summary -> {
                     assertSummary(summary);
-                    assertThat(summary.get("title").stringValue()).isEqualTo("私人标题 [已隐去]");
-                    assertThat(summary.get("description").stringValue()).isEqualTo("灯管没在闪,开关松动,[已隐去]");
-                    assertThat(summary.get("locationText").stringValue()).isEqualTo("305 门口 [已隐去]");
+                    assertThat(summary.get("title").stringValue()).isEqualTo(input.get("title"));
+                    assertThat(summary.get("description").stringValue()).isEqualTo(input.get("description"));
+                    assertThat(summary.get("locationText").stringValue()).isEqualTo(input.get("locationText"));
                 });
     }
 
@@ -396,7 +396,7 @@ class ReportFlowIT {
     }
 
     @Test
-    void assistanceUsesOnlyRedactedCurrentDescriptionsInTheSelectedOpenArea() throws Exception {
+    void assistanceUsesFullCurrentDescriptionsOnlyInTheSelectedOpenArea() throws Exception {
         var open = submit(HALL);
         var closed = submit(HALL);
         var elsewhere = submit(LIBRARY);
@@ -412,8 +412,8 @@ class ReportFlowIT {
         verify(assistant).suggest(request.capture());
         assertThat(request.getValue().candidates()).singleElement().satisfies(candidate -> {
             assertThat(candidate.id()).isEqualTo(open);
-            assertThat(candidate.description()).contains("灯").doesNotContain("水管", "alice", "@");
-            assertThat(candidate.locationText()).contains("305").doesNotContain("小李", "1234");
+            assertThat(candidate.description()).isEqualTo(LIGHT.name() + " " + DESCRIPTION).doesNotContain(ORIGINAL);
+            assertThat(candidate.locationText()).isEqualTo(form(HALL).get("locationText"));
         });
     }
 
@@ -430,9 +430,11 @@ class ReportFlowIT {
                 .andExpect(jsonPath("$.matches[0].ticket.id").value(stillOpen.toString()));
     }
 
-    @Test
-    void relevantOldReportIsRankedBeforeTheModelInputIsLimited() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void candidateLimitUsesExactLocationThenRecencyWithoutKeywordRanking(boolean exactLocation) throws Exception {
         var first = submit(HALL);
+        if (exactLocation) jdbc.update("update fixhere.ticket set location_text = '305' where id = ?", first);
         jdbc.update("""
                 insert into fixhere.ticket
                 (id, reporter_id, area_id, category_id, title, original_description, description,
@@ -447,7 +449,11 @@ class ReportFlowIT {
         var request = ArgumentCaptor.forClass(ReportAssistant.Input.class);
         verify(assistant).suggest(request.capture());
         assertThat(request.getValue().candidates()).hasSize(20);
-        assertThat(request.getValue().candidates().getFirst().id()).isEqualTo(first);
+        if (exactLocation) {
+            assertThat(request.getValue().candidates().getFirst().id()).isEqualTo(first);
+        } else {
+            assertThat(request.getValue().candidates()).extracting(ReportAssistant.Candidate::id).doesNotContain(first);
+        }
     }
 
     @Test

@@ -2,7 +2,7 @@
 
 校园设施故障定位与协同维修系统 · [CST3492 Assignment B](docs/AY202627S1-CST3492-Assignment-B.md) · [GitHub 仓库](https://github.com/l-library/fixhere)
 
-**已集成 A 的账号/位置/文件能力、B 的报修工作台与 C 的维修闭环；尚非完整需求交付。** A 提供状态接口、Session 登录与 CSRF、账号与配对范围授权、区域/类别/地图标记、受控上传下载；B 提供报修工作台：登录后可在 `/reports` 新建报修，查看自己的工单、补充说明、浏览脱敏摘要、关注和取消关注，AI 建议可选。已具备安全与错误处理、OpenAPI、数据库迁移及回归测试；C 已提供维修闭环：维修池、指派/转派、结果提交（可附图片）、验收/退回、优先级、站内到期提醒与历史，入口 `/maintenance/pool`。目标需求见 [SRS 0.9](docs/SRS.md)，[原项目方案](docs/项目方案.md)保留为背景。
+**已集成 A 的账号/位置/文件能力、B 的报修工作台与 C 的维修闭环；尚非完整需求交付。** A 提供状态接口、Session 登录与 CSRF、账号与配对范围授权、区域/类别/地图标记、受控上传下载；B 提供报修工作台：登录后可在 `/reports` 新建报修，查看自己的工单、补充说明、浏览公开摘要、关注和取消关注，AI 建议可选。已具备安全与错误处理、OpenAPI、数据库迁移及回归测试；C 已提供维修闭环：维修池、指派/转派、结果提交（可附图片）、验收/退回、优先级、站内到期提醒与历史，入口 `/maintenance/pool`。目标需求见 [SRS 1.1](docs/SRS.md)，[原项目方案](docs/项目方案.md)保留为背景。
 
 [独立演示](#成员-b-独立演示) · [接口示例](API.md#报修工作台) · [Issue #3](https://github.com/l-library/fixhere/issues/3) · [PR #4](https://github.com/l-library/fixhere/pull/4) · [报修附件与查重 #14](https://github.com/l-library/fixhere/pull/14)
 
@@ -34,7 +34,7 @@
 
 - [ReportDirectory](backend/src/main/java/com/fixhere/tickets/ReportDirectory.java) 已由 A 的 `IdentityReportDirectory` 适配当前有效账号、区域、类别、维修资格配对和管理区域；系统管理职责不自动扩大工单权限。提交在事务内按[协作契约](docs/ac-contract.md)先锁账号并重验身份，再调用 `lockActiveReferences` 依次锁区域和类别。未登录或账号停用返回 401，生产运行使用真实目录，不再因缺少适配器返回 503。独立演示也通过隔离库中的测试账号与目录行复用这一适配器。
 - 保留主分支 [V2](backend/src/main/resources/db/migration/V2__ticket_core.sql) 的工单、维修结果与事件表，[V3](backend/src/main/resources/db/migration/V3__ticket_comments_and_follows.sql) 增加评论、关注及查重索引，[V5](backend/src/main/resources/db/migration/V5__ticket_attachments.sql) 增加共享工单附件绑定表；V4 保留 A 的身份/位置/文件表。文件服务支持 JPEG/PNG/WebP，按实际内容解码并校验像素上限；报修、评论与维修结果按各自权限绑定并读取附件。
-- [Issue #9](https://github.com/l-library/fixhere/issues/9) 的报修和补充说明每次最多可附 5 张 JPEG、PNG 或 WebP，单张最多 50 MiB，每次合计最多 100 MiB。图片只在提交时上传，失败可重试或移除后提交文字。有完整工单权限的账号可按需预览和下载，公开浏览及关注可查看经规则脱敏的标题、正式描述、具体位置与进度，不开放人员、沟通或附件。
+- [Issue #9](https://github.com/l-library/fixhere/issues/9) 的报修和补充说明每次最多可附 5 张 JPEG、PNG 或 WebP，单张最多 50 MiB，每次合计最多 100 MiB。图片只在提交时上传，失败可重试或移除后提交文字。有完整工单权限的账号可按需预览和下载，公开浏览及关注可原样查看标题、正式描述、具体位置与进度，不开放人员字段、内部原始描述、沟通或附件。公开文本不做规则脱敏，用户对自行写入其中的个人信息负责。
 - **从旧评审版升级** 已执行过 `V2__reporting.sql` 的实验库与共享 V2 不兼容。请保留旧库并另用新库或独立 Compose 项目，例如 `docker compose -p fixhere-v3 --profile app up -d --build --wait`。勿删除卷或改写 Flyway 历史。旧演示请在原启动终端按 Ctrl+C，等待端口释放。新版使用独立目录和数据库，不会迁移或覆盖旧演示数据。如编译目录残留旧报修包或迁移，在 `backend` 执行 `./mvnw clean` 后再构建。
 - AI 使用兼容 Chat Completions 的服务。[同济大学信息办](https://nic.tongji.edu.cn/fwzn/kyfw/rgznfwpt.htm)列出了校内服务与可用模型示例。`.env.example` 预填 `https://agi.tongji.edu.cn/v1`、`DeepSeek-V4.1-Flash` 和 25 秒超时，实际可用模型以本人的校内账号为准。密钥 `FIXHERE_AI_API_KEY` 只交给后端。后端仅在地址、模型和密钥全部配置时才调用 AI，缺少其中任一项时仍可手动报修。[API 约定](API.md)说明了查重边界。
 - 上述同济配置默认一次请求逐项判定候选，其他服务默认仅列匹配项。Spring 参数 `fixhere.ai.complete-decisions` 可切换协议。用户核对建议后可以关注已有工单或继续新建，查重失败不影响提交。
@@ -128,7 +128,7 @@ Windows Maven 命令换成 `.\mvnw.cmd`。Playwright 若提示缺系统库，交
 
 ### 查重建议与人工核对
 
-助手从同区域未关闭工单中选取最多 20 条，向模型提供脱敏摘要。服务端校验响应并复查工单状态，不再按设施或场景改写模型建议。没有推荐或查询失败时，可另开页面核对本区域未关闭工单。详见[查重约定](API.md#查重与提示约定)和[评审修订记录](docs/ai4se/B-TST-014-reporting.md)。
+助手从同区域未关闭工单中选取最多 20 条，优先位置全文相等，再按创建时间降序、ID 升序。模型接收候选的类别、完整正式描述和位置，不再正则抽词、规则脱敏或关键词排序；当前用户输入和区域说明也不做规则脱敏。用户对自行提供并发送给外部模型的个人信息负责。服务端保留权限、文本边界、响应结构校验和状态复查，不按本地内容规则拦截草稿或改写匹配建议。没有推荐或查询失败时，可另开页面核对本区域未关闭工单。详见[查重约定](API.md#查重与提示约定)和[取消规则筛选记录](docs/ai4se/B-IMP-005-remove-regex-filtering.md)。
 
 ## 协作文档
 

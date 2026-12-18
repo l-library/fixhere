@@ -1,6 +1,5 @@
 package com.fixhere.tickets;
 
-import static com.fixhere.ai.ReportAssistant.redact;
 import static com.fixhere.tickets.ReportDtos.*;
 import static com.fixhere.tickets.ReportFailure.invalid;
 
@@ -73,8 +72,8 @@ class TicketLists {
             return new Summary(rs.getObject("id", UUID.class), area, category,
                     TicketStatus.valueOf(rs.getString("status")), TicketPriority.valueOf(rs.getString("priority")),
                     rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("updated_at").toInstant(),
-                    redact(rs.getString("title")), redact(rs.getString("description")),
-                    redact(rs.getString("location_text")), viewer.areaName(area),
+                    rs.getString("title"), rs.getString("description"),
+                    rs.getString("location_text"), viewer.areaName(area),
                     viewer.categoryName(category), rs.getBoolean("following"));
         };
     }

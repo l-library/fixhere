@@ -41,8 +41,8 @@ function checkedMatches(result: Suggestion | null, areaId: string) {
 }
 
 function checkedDraft(draft: Suggestion['draft'] | undefined) {
-  if (!draft || !hasText(draft.title) || draft.title.length > 100 || draft.title.includes('[已隐去]')
-      || !hasText(draft.description) || draft.description.length > 5000 || draft.description.includes('[已隐去]')
+  if (!draft || !hasText(draft.title) || draft.title.length > 100
+      || !hasText(draft.description) || draft.description.length > 5000
       || typeof draft.locationText !== 'string' || draft.locationText.length > 300
       || (draft.categoryId != null && !hasText(draft.categoryId))) return null;
   return draft;
