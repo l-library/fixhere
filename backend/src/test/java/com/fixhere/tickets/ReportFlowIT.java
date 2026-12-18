@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fixhere.ai.ReportAssistant;
 import com.fixhere.identity.AccountPrincipal;
 import jakarta.persistence.EntityManager;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,16 +20,20 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.core.Authentication;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
@@ -66,6 +71,7 @@ class ReportFlowIT {
 
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
+    @MockitoSpyBean JdbcClient queries;
     @Autowired EntityManager entities;
     @Autowired ObjectMapper mapper;
     @MockitoBean ReportAssistant assistant;
@@ -341,6 +347,52 @@ class ReportFlowIT {
 
     private ResultActions assist() throws Exception {
         return write(REPORTS + "/assistance", "bob", new ReportDtos.AssistanceRequest(HALL.id(), "灯闪烁", "305"));
+    }
+
+    @Test
+    void listDetailAndMatchesExposeTheSameRedactedPublicFields() throws Exception {
+        var input = form(HALL);
+        input.put("title", "私人标题 13800000000");
+        input.put("description", "灯管没在闪，开关松动，电话13800000000");
+        input.put("locationText", "305 门口 13800000000");
+        var created = body(write(TICKETS, "alice", input).andExpect(status().isCreated()));
+        var id = UUID.fromString(created.get("id").stringValue());
+        when(assistant.suggest(any())).thenReturn(new ReportAssistant.Suggestion(true, null, null,
+                List.of(new ReportAssistant.Match(id, "同一处故障")), true));
+        var list = body(mvc.perform(get(SUMMARIES).with(user(principal("bob")))).andExpect(status().isOk()));
+        var detail = body(mvc.perform(get(SUMMARIES + "/{id}", id).with(user(principal("bob"))))
+                .andExpect(status().isOk()));
+        var suggestion = body(assist().andExpect(status().isOk()));
+        assertThat(List.of(list.at("/items/0"), detail, suggestion.at("/matches/0/ticket")))
+                .allSatisfy(summary -> {
+                    assertSummary(summary);
+                    assertThat(summary.get("title").stringValue()).isEqualTo("私人标题 [已隐去]");
+                    assertThat(summary.get("description").stringValue()).isEqualTo("灯管没在闪,开关松动,[已隐去]");
+                    assertThat(summary.get("locationText").stringValue()).isEqualTo("305 门口 [已隐去]");
+                });
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 20})
+    void loadsMatchSummariesAndViewerFollowsInOneQuery(int count) throws Exception {
+        var hits = new ArrayList<ReportAssistant.Match>();
+        for (int i = 0; i < count; i++) {
+            var id = submit(HALL);
+            jdbc.update("insert into fixhere.ticket_follow(account_id,ticket_id) values (?,?)",
+                    account(i % 2 == 0 ? "bob" : "alice"), id);
+            hits.add(new ReportAssistant.Match(id, "同一处故障"));
+        }
+        when(assistant.suggest(any())).thenReturn(new ReportAssistant.Suggestion(true, null, null, hits, true));
+        clearInvocations(queries);
+        var items = body(assist().andExpect(status().isOk())).get("matches");
+        assertThat(items.size()).isEqualTo(count);
+        for (int i = 0; i < count; i++) {
+            var item = items.get(i).get("ticket");
+            assertSummary(item);
+            assertThat(item.get("id").stringValue()).isEqualTo(hits.get(i).ticketId().toString());
+            assertThat(item.get("following").asBoolean()).isEqualTo(i % 2 == 0);
+        }
+        verify(queries, times(count == 0 ? 0 : 1)).sql(contains("fixhere.ticket_follow"));
     }
 
     @Test

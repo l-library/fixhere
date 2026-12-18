@@ -140,8 +140,8 @@ def main():
     check(find_ticket(TICKETS + "/mine")["status"] == "UNCLAIMED", "Comment changed the ticket status")
     summary = find_ticket(SUMMARIES, following="true")
     fields = {"id", "areaId", "areaName", "categoryId", "categoryName", "status", "priority",
-              "createdAt", "updatedAt", "following"}
-    check(summary["following"] is True and fields <= summary.keys() <= fields | {"safeSummary"},
+              "createdAt", "updatedAt", "following", "title", "description", "locationText"}
+    check(summary["following"] is True and fields == summary.keys(),
           "Unexpected fields in followed summary")
     print("PASS: saved ticket, comment, status and limited follow summary")
     if not args.verify_only:

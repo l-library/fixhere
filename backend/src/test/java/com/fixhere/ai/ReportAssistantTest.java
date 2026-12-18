@@ -7,12 +7,16 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.time.Duration;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,17 +38,25 @@ class ReportAssistantTest {
     private final JsonMapper mapper = JsonMapper.builder().build();
     private final ConcurrentLinkedQueue<String> requests = new ConcurrentLinkedQueue<>();
     private final CountDownLatch release = new CountDownLatch(1);
+    private final CountDownLatch bothStarted = new CountDownLatch(2);
+    private final ExecutorService handlers = Executors.newVirtualThreadPerTaskExecutor();
     private HttpServer server;
     private String draft = DRAFT;
     private String matches = """
             {"matches":[{"candidate":0,"reason":"SAME_FIXTURE"}]}
             """;
     private int status = 200;
+    private String finishReason = "stop";
+    private boolean objectChoices;
     private boolean stall;
+    private boolean stallDraft;
+    private boolean stallMatching;
+    private boolean stallHeaders;
 
     @BeforeEach
     void startProvider() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.setExecutor(handlers);
         server.createContext("/v1/chat/completions", exchange -> {
             try (exchange) {
                 if (!"Bearer test-key".equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
@@ -60,33 +72,114 @@ class ReportAssistantTest {
                 }
                 String data = payload.at("/messages/1/content").stringValue();
                 requests.add(data);
-                String content = mapper.readTree(data).has("candidates") ? matches : draft;
-                byte[] response = mapper.writeValueAsBytes(Map.of("choices", List.of(
-                        Map.of("message", Map.of("content", content, "reasoning", "not a user-facing answer",
-                                "reasoning_content", "ignore this too"), "finish_reason", "stop"))));
-                exchange.sendResponseHeaders(status, response.length);
-                if (stall) {
-                    try {
-                        release.await(3, TimeUnit.SECONDS);
-                    } catch (InterruptedException ex) {
-                        Thread.currentThread().interrupt();
-                    }
+                boolean matching = mapper.readTree(data).has("candidates");
+                if (stallDraft || stallMatching) {
+                    bothStarted.countDown();
+                    if (!await(bothStarted)) return;
                 }
+                String content = matching ? matches : draft;
+                var choice = Map.of("message", Map.of("content", content, "reasoning", "not a user-facing answer",
+                        "reasoning_content", "ignore this too"), "finish_reason", finishReason);
+                byte[] response = mapper.writeValueAsBytes(Map.of("choices",
+                        objectChoices ? Map.of("0", choice) : List.of(choice)));
+                if (stallHeaders) await(release);
+                exchange.sendResponseHeaders(status, response.length);
+                if (stall || (matching ? stallMatching : stallDraft)) await(release);
                 exchange.getResponseBody().write(response);
             }
         });
         server.start();
     }
 
+    private static boolean await(CountDownLatch latch) {
+        try {
+            return latch.await(3, TimeUnit.SECONDS);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
     @AfterEach
     void stopProvider() {
         release.countDown();
         server.stop(0);
+        handlers.shutdownNow();
     }
 
     private ReportAssistant assistant(String key, Duration timeout) {
         var base = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/v1/");
         return new ReportAssistant(new AiProperties(base, "DeepSeek-V4.1-Flash", key, timeout), mapper);
+    }
+
+    private ReportAssistant completeAssistant() {
+        var base = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/v1/");
+        return new ReportAssistant(new AiProperties(base, "DeepSeek-V4.1-Flash", "test-key", Duration.ofSeconds(2)),
+                mapper, true);
+    }
+
+    @Test
+    void doesNotOverrideValidatedSuggestionsBasedOnLocalSemantics() {
+        var item = new Candidate(UUID.randomUUID(), "水管漏水", "三楼");
+        var response = assistant("test-key", Duration.ofSeconds(2)).matchOnly("水管漏水", "二楼", item);
+        assertThat(response.matches()).extracting(Match::ticketId).containsExactly(item.id());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"UNKNOWN", "DIFFERENT"})
+    void neverPromotesAnUnselectedCandidate(String decision) {
+        var item = new Candidate(UUID.randomUUID(), "坐板往上翘", "阶梯厅从后数第四排临走道");
+        matches = mapper.writeValueAsString(Map.of("decisions", List.of(new Decision(0, decision))));
+        var result = completeAssistant().matchOnly("座椅翻板放下去自己弹回来。", "阶梯厅六排座位，第三排靠过道", item);
+        assertThat(result.available()).isTrue();
+        assertThat(result.matches()).isEmpty();
+    }
+
+    @Test
+    void completeAnswerUsesSentOffsetsAndIgnoresAnswerOrder() {
+        var hidden = new Candidate(UUID.randomUUID(), "联系李老师", "二楼");
+        var second = new Candidate(new UUID(99, 4003), "水管渗水", "二楼");
+        var different = new Candidate(new UUID(7, 101), "水管漏水", "三楼");
+        matches = """
+                {"decisions":[{"candidate":1,"decision":"SAME_FIXTURE"},
+                              {"candidate":2,"decision":"SAME_FIXTURE"},
+                              {"candidate":0,"decision":"SAME_LOCATION_AND_FAULT"}]}
+                """;
+        var result = completeAssistant().matchOnly("水管漏水", "二楼", CANDIDATE, hidden, second, different);
+        assertThat(result.available()).isTrue();
+        assertThat(result.trace().sent()).containsExactly(0, 2, 3);
+        assertThat(result.trace().decisions()).extracting(Decision::candidate).containsExactly(0, 1, 2);
+        assertThat(result.matches()).extracting(Match::ticketId).containsExactly(CANDIDATE.id(), second.id(), different.id());
+        assertThat(requests).singleElement().satisfies(json -> {
+            assertThat(json).doesNotContain("老师", second.id().toString(), "decision");
+            var candidates = mapper.readTree(json).get("candidates");
+            assertThat(candidates.size()).isEqualTo(3);
+            for (int i = 0; i < 3; i++) assertThat(candidates.get(i).get("candidate").intValue()).isEqualTo(i);
+        });
+    }
+
+    @Test
+    void missingDecisionDiscardsAllMatchesButKeepsDraftAndDoesNotRetry() {
+        matches = """
+                {"decisions":[{"candidate":0,"decision":"SAME_FIXTURE"}]}
+                """;
+        var another = new Candidate(UUID.randomUUID(), "水管漏水", "东侧");
+        var result = completeAssistant().suggest(input("图书馆", CANDIDATE, another));
+        assertThat(result.available()).isTrue();
+        assertThat(result.draft()).isNotNull();
+        assertThat(result.matchingAvailable()).isFalse();
+        assertThat(result.matches()).isEmpty();
+        assertThat(requests).hasSize(2);
+    }
+
+    @Test
+    void oldFormatIsNeverSilentlyAcceptedInCompleteMode() {
+        matches = "{\"matches\":[]}";
+        var result = completeAssistant().matchOnly("水管漏水", "东侧", CANDIDATE);
+        assertThat(result.trace().stage()).isEqualTo("COVERAGE");
+        assertThat(result.trace().provider()).isNull();
+        assertThat(result.failureCode()).isEqualTo("INVALID_RESPONSE");
+        assertThat(requests).hasSize(1);
     }
 
     private Suggestion suggest(String background, Candidate... candidates) {
@@ -96,6 +189,47 @@ class ReportAssistantTest {
     private Input input(String background, Candidate... candidates) {
         return new Input("511教室漏水，联系人张三，１３８-００００-００００，student@example.test", "东侧",
                 "图书馆", background, List.of(CATEGORY), List.of(candidates));
+    }
+
+    @Test
+    void rejectsObjectWithNumericKeyMasqueradingAsChoices() {
+        objectChoices = true;
+        var result = assistant("test-key", Duration.ofSeconds(2)).matchOnly("水管漏水", "东侧", CANDIDATE);
+        assertThat(result.failureCode()).isEqualTo("INVALID_RESPONSE");
+        assertThat(result.matches()).isEmpty();
+        assertThat(result.trace().stage()).isEqualTo("ENVELOPE");
+        assertThat(result.trace().provider()).isNull();
+    }
+
+    @Test
+    void keepsProviderOrderAcrossWithheldCandidates() {
+        var a = new Candidate(new UUID(9, 23), "水管漏水", "三楼");
+        var privateItem = new Candidate(UUID.randomUUID(), "联系李老师", "二楼");
+        var b = new Candidate(new UUID(1, 5001), "水管漏水", "二楼");
+        matches = """
+                {"matches":[{"candidate":1,"reason":"SAME_FIXTURE"},{"candidate":0,"reason":"SAME_FIXTURE"}]}
+                """;
+        var result = assistant("test-key", Duration.ofSeconds(2)).matchOnly("漏水", "二楼", a, privateItem, b);
+        assertThat(result.matches()).extracting(Match::ticketId).containsExactly(b.id(), a.id());
+        assertThat(result.trace().sent()).containsExactly(0, 2);
+        assertThat(result.trace().provider()).extracting(Selection::candidate).containsExactly(1, 0);
+        assertThat(result.trace().toString()).doesNotContain("老师", "漏水", b.id().toString());
+        assertThat(requests).singleElement().satisfies(body -> assertThat(body).doesNotContain("老师", b.id().toString()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"matches\":[{\"candidate\":0,\"reason\":\"SAME_FIXTURE\"},{\"candidate\":0,\"reason\":\"SAME_FIXTURE\"}]}",
+            "{\"matches\":[{\"candidate\":-1,\"reason\":\"SAME_FIXTURE\"}]}",
+            "{\"matches\":[{\"candidate\":\"0\",\"reason\":\"SAME_FIXTURE\"}]}",
+            "{\"matches\":[{\"candidate\":3,\"reason\":\"SAME_FIXTURE\"}]}",
+            "{\"matches\":null}", "{\"matches\":["})
+    void neverTreatsInvalidSelectionsAsAValidEmptyReply(String content) {
+        matches = content;
+        var result = assistant("test-key", Duration.ofSeconds(2)).matchOnly("漏水", "二楼", CANDIDATE);
+        assertThat(result.failureCode()).isEqualTo("INVALID_RESPONSE");
+        assertThat(result.trace().stage()).isIn("CONTENT", "SELECTION");
+        assertThat(result.trace().provider()).isNull();
+        assertThat(result.matches()).isEmpty();
     }
 
     @Test
@@ -113,6 +247,27 @@ class ReportAssistantTest {
         assertThat(invalid.available()).isFalse();
         assertThat(invalid.failureCode()).isEqualTo("INVALID_RESPONSE");
         assertThat(requests).hasSize(2);
+    }
+
+    @Test
+    void comparesSeveralCandidatesWithoutDraftingOrForwardingTheirIds() {
+        var second = new Candidate(UUID.randomUUID(), "给排水 滴水", "二楼");
+        matches = """
+                {"matches":[{"candidate":1,"reason":"SAME_FIXTURE"},{"candidate":0,"reason":"SAME_FIXTURE"}]}
+                """;
+        var assistant = assistant("test-key", Duration.ofSeconds(2));
+        var result = assistant.matchOnly("漏水，联系人小李", "二楼", CANDIDATE, second);
+        assertThat(result.available()).isTrue();
+        assertThat(result.matches()).extracting(Match::ticketId).containsExactly(second.id(), CANDIDATE.id());
+        assertThat(requests).singleElement().satisfies(body -> {
+            assertThat(mapper.readTree(body).path("candidates").size()).isEqualTo(2);
+            assertThat(body).startsWith("{\"report\":{\"description\":")
+                    .contains("\"candidates\":[{\"description\":");
+            assertThat(body).doesNotContain("小李", "categories", second.id().toString(), CANDIDATE.id().toString());
+        });
+        org.assertj.core.api.Assertions.assertThatIllegalArgumentException().isThrownBy(
+                () -> assistant.matchOnly("漏水", "二楼", new Candidate[21]));
+        assertThat(requests).hasSize(1);
     }
 
     @Test
@@ -292,5 +447,160 @@ class ReportAssistantTest {
         var assistant = assistant("test-key", Duration.ofMillis(150));
         assertThat(assistant.suggest(input("")).available()).isFalse();
         assertThat(output.getAll()).contains("Report AI draft failed: TIMEOUT");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void oneSlowResponseKeepsTheOtherWithoutRetry(boolean slowDraft) {
+        stallDraft = slowDraft;
+        stallMatching = !slowDraft;
+        var result = assistant("test-key", Duration.ofMillis(450)).suggest(input("图书馆", CANDIDATE));
+        assertThat(bothStarted.getCount()).isZero();
+        assertThat(requests).hasSize(2);
+        assertThat(result.available()).isTrue();
+        assertThat(result.matchingAvailable()).isEqualTo(slowDraft);
+        if (slowDraft) {
+            assertThat(result.draft()).isNull();
+            assertThat(result.matches()).extracting(Match::ticketId).containsExactly(CANDIDATE.id());
+        } else {
+            assertThat(result.draft()).isNotNull();
+            assertThat(result.matches()).isEmpty();
+        }
+    }
+
+    @Test
+    void stalledMatchBodyReturnsNoSuggestionOrRetry() {
+        matches = "{\"matches\":[]}";
+        stallMatching = true;
+        var old = new Candidate(UUID.randomUUID(), "坐板往上翘", "阶梯厅从后数第四排临走道");
+        var result = assistant("test-key", Duration.ofMillis(400))
+                .matchOnly("座椅翻板放下去自己弹回来。", "阶梯厅六排座位，第三排靠过道", old);
+        assertThat(result.failureCode()).isEqualTo("TIMEOUT");
+        assertThat(result.matches()).isEmpty();
+        assertThat(requests).hasSize(1);
+    }
+
+    @Test
+    void stalledHeadersFailClosedWithoutRetry() {
+        stallHeaders = true;
+        var result = assistant("test-key", Duration.ofMillis(250)).matchOnly("水管漏水", "东侧", CANDIDATE);
+        assertThat(result.failureCode()).isEqualTo("TIMEOUT");
+        assertThat(result.matches()).isEmpty();
+        assertThat(requests).hasSize(1);
+    }
+
+    @Test
+    void rejectedStatusDoesNotWaitForTheErrorBodyOrConsumeAnotherRequest() {
+        status = 429;
+        stall = true;
+        var result = assistant("test-key", Duration.ofMillis(600)).matchOnly("水管漏水", "东侧", CANDIDATE);
+        assertThat(result.failureCode()).isEqualTo("HTTP_429");
+        assertThat(result.matches()).isEmpty();
+        assertThat(requests).hasSize(1);
+    }
+
+    @Test
+    void expiredBudgetNeverStartsAnExchange() {
+        var assistant = assistant("test-key", Duration.ofNanos(1));
+        assertThat(assistant.suggest(input("图书馆", CANDIDATE)).available()).isFalse();
+        assertThat(assistant.matchOnly("漏水", "东侧", CANDIDATE).failureCode()).isEqualTo("TIMEOUT");
+        assertThat(requests).isEmpty();
+    }
+
+    @Test
+    void rejectsTruncatedEvenIfParseable() {
+        finishReason = "length";
+        matches = "{\"matches\":[]}";
+        var candidate = new Candidate(UUID.randomUUID(), "坐板往上翘", "阶梯厅从后数第四排临走道");
+        var result = assistant("test-key", Duration.ofSeconds(2))
+                .matchOnly("座椅翻板放下去自己弹回来。", "阶梯厅六排座位，第三排靠过道", candidate);
+        assertThat(result.failureCode()).isEqualTo("INVALID_RESPONSE");
+        assertThat(result.matches()).isEmpty();
+        assertThat(requests).hasSize(1);
+    }
+
+    @Test
+    void acceptsTwentyCompleteDecisionsInOneResponse() {
+        var candidates = IntStream.range(0, 20).mapToObj(i -> new Candidate(UUID.randomUUID(), "水管漏水", "东侧"))
+                .toArray(Candidate[]::new);
+        matches = mapper.writeValueAsString(Map.of("matches", IntStream.range(0, 20)
+                .mapToObj(i -> Map.of("candidate", 19 - i, "reason", "SAME_LOCATION_AND_FAULT")).toList()));
+        var result = assistant("test-key", Duration.ofSeconds(2)).matchOnly("水管漏水", "东侧", candidates);
+        assertThat(result.available()).isTrue();
+        assertThat(result.matches()).extracting(Match::ticketId)
+                .containsExactlyElementsOf(List.of(candidates).reversed().stream().map(Candidate::id).toList());
+        assertThat(requests).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"https://agi.tongji.edu.cn/v1/", "https://agi.tongji.edu.cn/v1/chat/completions"})
+    void campusFlashLimitsOutputByTaskWithoutMakingANetworkCall(String address) {
+        var settings = new AiProperties(URI.create(address), "DeepSeek-V4.1-Flash", "test-key", Duration.ofSeconds(25));
+        var assistant = new ReportAssistant(settings, mapper, false);
+        assertThat(assistant.usesCompleteDecisions()).isFalse();
+        for (int count : List.of(1, 3, 20)) {
+            var data = Map.of("candidates", Collections.nCopies(count, Map.of("description", "座板回弹")));
+            var payload = mapper.readTree(assistant.requestBody("核对", data));
+            assertThat(payload.at("/chat_template_kwargs/thinking")).isEqualTo(mapper.getNodeFactory().booleanNode(false));
+            assertThat(payload.path("max_tokens").asInt()).isEqualTo(128 + 64 * count);
+            assertThat(payload.has("thinking")).isFalse();
+            assertThat(payload.toString()).doesNotContain("test-key");
+            assertThat(mapper.readTree(payload.at("/messages/1/content").stringValue()).path("candidates").size())
+                    .isEqualTo(count);
+        }
+        var draftPayload = mapper.readTree(assistant.requestBody("草稿", Map.of("categories", List.of("照明"))));
+        var complete = new ReportAssistant(settings, mapper);
+        assertThat(complete.usesCompleteDecisions()).isTrue();
+        var data = Map.of("candidates", List.of(Map.of("candidate", 0)));
+        assertThat(mapper.readTree(complete.requestBody("查重", data)).path("temperature").asInt(-1)).isZero();
+        assertThat(mapper.readTree(assistant.requestBody("查重", data)).has("temperature")).isFalse();
+        assertThat(mapper.readTree(complete.requestBody("草稿", Map.of())).has("temperature")).isFalse();
+        assertThat(draftPayload.at("/chat_template_kwargs/thinking")).isEqualTo(mapper.getNodeFactory().booleanNode(false));
+        assertThat(draftPayload.path("max_tokens").asInt()).isEqualTo(2048);
+        assertThat(requests).isEmpty();
+    }
+
+    @Test
+    void defaultAndExplicitSpringProtocolMatchOnlyTheTestedDeployment() {
+        var context = new org.springframework.boot.test.context.runner.ApplicationContextRunner()
+                .withBean(AiProperties.class, () -> new AiProperties(URI.create("https://agi.tongji.edu.cn/v1"),
+                        "DeepSeek-V4.1-Flash", "test-key", Duration.ofSeconds(2)))
+                .withBean(tools.jackson.databind.ObjectMapper.class, () -> mapper)
+                .withUserConfiguration(ReportAssistant.class);
+        context.run(ctx -> assertThat(ctx.getBean(ReportAssistant.class).usesCompleteDecisions()).isTrue());
+        context.withPropertyValues("fixhere.ai.complete-decisions=false")
+                .run(ctx -> assertThat(ctx.getBean(ReportAssistant.class).usesCompleteDecisions()).isFalse());
+        var disabled = new AiProperties(null, "", "", Duration.ofSeconds(2));
+        assertThat(new ReportAssistant(disabled, mapper).usesCompleteDecisions()).isFalse();
+        assertThat(requests).isEmpty();
+    }
+
+    @Test
+    void fullProtocolCoversTwentyItemsWithOneCallAndStableOffsets() {
+        var candidates = IntStream.range(0, 20).mapToObj(i ->
+                new Candidate(new UUID(0xA, i * 73L), "运行异常", "东区")).toArray(Candidate[]::new);
+        matches = mapper.writeValueAsString(Map.of("decisions", IntStream.range(0, 20)
+                .mapToObj(i -> new Decision(19 - i, i % 2 == 0 ? "SAME_LOCATION_AND_FAULT" : "UNKNOWN")).toList()));
+        var result = completeAssistant().matchOnly("运行异常", "东区", candidates);
+        assertThat(result.available()).isTrue();
+        assertThat(result.trace().decisions()).hasSize(20);
+        assertThat(result.matches()).extracting(Match::ticketId).containsExactlyElementsOf(
+                IntStream.range(0, 10).mapToObj(i -> candidates[2 * i + 1].id()).toList());
+        assertThat(requests).hasSize(1);
+    }
+
+    @Test
+    void otherEndpointsAndModelsKeepTheCompatibleBody() {
+        for (var entry : Map.of("https://agi.tongji.edu.cn/v1", "Other",
+                "https://agi.tongji.edu.cn/another/v1", "DeepSeek-V4.1-Flash",
+                "https://agi.tongji.edu.cn.example.test/v1", "DeepSeek-V4.1-Flash",
+                "http://127.0.0.1/v1", "DeepSeek-V4.1-Flash").entrySet()) {
+            var settings = new AiProperties(URI.create(entry.getKey()), entry.getValue(), "test-key", Duration.ofSeconds(1));
+            var assistant = new ReportAssistant(settings, mapper);
+            assertThat(assistant.usesCompleteDecisions()).isFalse();
+            var payload = mapper.readTree(assistant.requestBody("核对", Map.of("candidates", List.of("漏水"))));
+            assertThat(payload.propertyNames()).containsExactlyInAnyOrder("model", "messages", "stream", "response_format");
+        }
+        assertThat(requests).isEmpty();
     }
 }

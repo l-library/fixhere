@@ -3,7 +3,7 @@ import { CheckCircleFilled, DownOutlined, EnvironmentOutlined, InfoCircleOutline
   SendOutlined } from '@ant-design/icons';
 import sparkles from './assets/icons/sparkles.svg';
 import { Button } from 'antd';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { reports } from './api';
 import { PhotoPicker, useReportPhotos } from './ReportPhotos';
 import { ReportMap } from './ReportMap';
@@ -11,6 +11,42 @@ import { CategoryIcon, errorMessage, FollowButton, priorityLabels, Status, Submi
 import type { Options, ReportInput, Suggestion } from './types';
 
 const emptyForm: Omit<ReportInput, 'originalDescription' | 'attachmentIds'> = { areaId: '', categoryId: '', description: '', locationText: '', title: '', priority: 'NORMAL' };
+
+type Advice = 'pending' | 'slow' | 'timeout' | 'offline' | 'relocated' | (Suggestion & { applied?: boolean });
+const slowAfterMs = 8_000;
+// Leave room for CSRF and transport even at the server's maximum 60-second model timeout.
+const stopWaitingAfterMs = 65_000;
+
+function hasText(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+// Reject the entire list on an invalid follow target. A usable draft is independent of this check.
+function checkedMatches(result: Suggestion | null, areaId: string) {
+  if (result?.matchingAvailable !== true || !Array.isArray(result.matches) || result.matches.length > 20) return null;
+  const ids = new Set<string>();
+  for (const match of result.matches) {
+    const ticket = match?.ticket;
+    if (!ticket || !hasText(ticket.id) || ticket.id !== ticket.id.trim() || ids.has(ticket.id)
+        || ticket.areaId !== areaId || !['UNCLAIMED', 'IN_PROGRESS', 'PENDING_ACCEPTANCE'].includes(ticket.status)
+        || !hasText(ticket.areaName) || !hasText(ticket.categoryName) || !hasText(match.reason)
+        || !hasText(ticket.createdAt) || Number.isNaN(Date.parse(ticket.createdAt))
+        || !hasText(ticket.updatedAt) || Number.isNaN(Date.parse(ticket.updatedAt))
+        || !hasText(ticket.categoryId) || !['LOW', 'NORMAL', 'HIGH'].includes(ticket.priority)
+        || typeof ticket.following !== 'boolean'
+        || !hasText(ticket.title) || !hasText(ticket.description) || !hasText(ticket.locationText)) return null;
+    ids.add(ticket.id);
+  }
+  return result.matches;
+}
+
+function checkedDraft(draft: Suggestion['draft'] | undefined) {
+  if (!draft || !hasText(draft.title) || draft.title.length > 100 || draft.title.includes('[已隐去]')
+      || !hasText(draft.description) || draft.description.length > 5000 || draft.description.includes('[已隐去]')
+      || typeof draft.locationText !== 'string' || draft.locationText.length > 300
+      || (draft.categoryId != null && !hasText(draft.categoryId))) return null;
+  return draft;
+}
 
 function Match({ match }: { match: Suggestion['matches'][number] }) {
   const { ticket, reason } = match;
@@ -35,10 +71,15 @@ export default function ReportForm({ options }: { options: Options }) {
   const [submitting, setSubmitting] = useState(false);
   const photos = useReportPhotos();
   const [error, setError] = useState('');
-  const [advice, setAdvice] = useState<Suggestion | 'pending' | 'offline' | 'applied'>();
+  const [advice, setAdvice] = useState<Advice>();
   const [assistantOpen, setAssistantOpen] = useState(false);
-  const [assistantInput, setAssistantInput] = useState({ areaId: '', originalDescription: '', locationText: '' });
+  const [assistantInput, setAssistantInput] = useState({ areaId: '', originalDescription: '' });
   const [assistantError, setAssistantError] = useState('');
+  const areaField = useRef<HTMLSelectElement>(null);
+  const descriptionField = useRef<HTMLTextAreaElement>(null);
+  // An independent request never borrows the manual form's location before a draft is adopted.
+  const comparisonLocation = adoptedOriginal === assistantInput.originalDescription && form.areaId === assistantInput.areaId
+    ? form.locationText : '';
   const locationField = useRef<HTMLInputElement>(null);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
@@ -46,30 +87,46 @@ export default function ReportForm({ options }: { options: Options }) {
   function dismiss() {
     request.current?.abort();
     setAdvice(undefined);
+    setAssistantError('');
   }
 
   function edit(fields: Partial<typeof emptyForm>) {
-    dismiss();
+    const changed = 'areaId' in fields || 'description' in fields || 'locationText' in fields;
+    if (changed || typeof advice !== 'object' || !advice.applied) dismiss();
     setError('');
     setForm(previous => ({ ...previous, ...fields }));
   }
 
   async function assist() {
+    if (submitting || request.current) return;
     if (!assistantInput.areaId || !assistantInput.originalDescription.trim()) {
-      setAssistantError('请选择区域并描述遇到的问题。');
+      setAssistantError(assistantInput.areaId ? '请描述遇到的问题，不能只输入空格。' : '请选择故障所在区域。');
+      (assistantInput.areaId ? descriptionField : areaField).current?.focus();
       return;
     }
     setAssistantError('');
-    request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
     setAdvice('pending');
-    const { areaId, originalDescription, locationText } = assistantInput;
+    const slow = window.setTimeout(() => setAdvice('slow'), slowAfterMs);
+    const limit = window.setTimeout(() => {
+      controller.abort();
+      setAdvice('timeout');
+    }, stopWaitingAfterMs);
+    function finish() {
+      window.clearTimeout(slow);
+      window.clearTimeout(limit);
+      if (request.current === controller) request.current = null;
+    }
+    // Release the active check on abort even if the transport never settles.
+    controller.signal.addEventListener('abort', finish, { once: true });
     try {
-      const result = await reports.assist({ areaId, originalDescription, locationText }, controller.signal);
-      if (!controller.signal.aborted) setAdvice(result.available && Array.isArray(result.matches) ? result : 'offline');
+      const result = await reports.assist({ ...assistantInput, locationText: comparisonLocation }, controller.signal);
+      if (!controller.signal.aborted) setAdvice(result.available === true ? result : 'offline');
     } catch {
       if (!controller.signal.aborted) setAdvice('offline');
+    } finally {
+      finish();
     }
   }
 
@@ -107,19 +164,21 @@ export default function ReportForm({ options }: { options: Options }) {
   }
 
   const result = typeof advice === 'object' ? advice : null;
-  const draft = result?.draft;
+  const matches = checkedMatches(result, assistantInput.areaId);
+  const draft = checkedDraft(result?.draft);
   const category = options.categories.find(item => item.id === draft?.categoryId);
   function applyDraft() {
-    if (!draft) return;
+    if (!result || !draft) return;
+    const locationText = draft.locationText.trim() || form.locationText;
     edit({
       areaId: assistantInput.areaId,
-      description: draft.description?.trim() || assistantInput.originalDescription,
-      title: draft.title?.trim() || form.title,
+      description: draft.description.trim(),
+      title: draft.title.trim(),
       categoryId: category?.id ?? form.categoryId,
-      locationText: draft.locationText?.trim() || form.locationText,
+      locationText,
     });
     setAdoptedOriginal(assistantInput.originalDescription);
-    setAdvice('applied');
+    setAdvice(locationText === comparisonLocation ? { ...result, draft: null, applied: true } : 'relocated');
     locationField.current?.focus();
   }
 
@@ -227,55 +286,67 @@ export default function ReportForm({ options }: { options: Options }) {
               setAssistantInput(input => ({ ...input, areaId: input.areaId || form.areaId }));
             }}>开始描述</Button> : <>
               <label className="input-label" htmlFor="assistant-area">故障所在区域</label>
-              <select id="assistant-area" disabled={submitting} value={assistantInput.areaId} onChange={e => {
+              <select ref={areaField} id="assistant-area" disabled={submitting} value={assistantInput.areaId} onChange={e => {
                 dismiss(); setAssistantInput(input => ({ ...input, areaId: e.target.value }));
               }}>
                 <option value="">请选择区域</option>
                 {options.areas.map(area => <option key={area.id} value={area.id}>{area.name}</option>)}
               </select>
               <label className="input-label" htmlFor="assistant-description">告诉 AI 你遇到的问题</label>
-              <textarea id="assistant-description" rows={5} maxLength={5000} disabled={submitting}
+              <textarea ref={descriptionField} id="assistant-description" rows={5} maxLength={5000} disabled={submitting}
                 placeholder="例如：图书馆二楼靠窗的两盏灯一直闪烁"
                 value={assistantInput.originalDescription} onChange={e => {
                   dismiss(); setAssistantInput(input => ({ ...input, originalDescription: e.target.value }));
                 }} />
+              {comparisonLocation.trim() && <small>查重位置为{comparisonLocation}。</small>}
               {assistantError && <p role="alert">{assistantError}</p>}
             </>}
             <div role="status" className="assistant-feedback">
-              {advice === 'applied' && <p>草稿已填入，请核对后提交。</p>}
+              {result?.applied && <p>草稿已填入，请核对后提交。</p>}
+              {advice === 'relocated' && <p>草稿已填入，具体位置已更新。你可以重新查重或直接提交。</p>}
+              {advice === 'slow' && <p>AI 响应较慢，你可以直接提交报修。</p>}
+              {advice === 'timeout' && <p>等待超时，已保留输入，可继续手动提交。</p>}
               {advice === 'pending' && <p>正在检查，你可以直接提交报修。</p>}
               {advice === 'offline' && <p>AI 暂不可用，已保留输入，可继续手动提交。</p>}
             </div>
             {result ? (
               <>
-                {draft && (draft.title?.trim() || draft.description?.trim() || category || draft.locationText?.trim()) && (
+                {draft && (
                   <section className="assistant-draft">
                     <h3>建议草稿</h3>
                     <dl>
-                      {draft.title?.trim() && <><dt>标题</dt><dd>{draft.title}</dd></>}
-                      {draft.description?.trim() && <><dt>描述</dt><dd>{draft.description}</dd></>}
+                      <dt>标题</dt><dd>{draft.title}</dd>
+                      <dt>描述</dt><dd>{draft.description}</dd>
                       {category && <><dt>类别</dt><dd>{category.name}</dd></>}
-                      {draft.locationText?.trim() && <><dt>位置</dt><dd>{draft.locationText}</dd></>}
+                      {draft.locationText.trim() && <><dt>位置</dt><dd>{draft.locationText}</dd></>}
                     </dl>
                     <Button type="primary" block onClick={applyDraft}>采用草稿</Button>
                   </section>
                 )}
-                {result.locationHint && <p className="location-warning"><InfoCircleOutlined aria-hidden="true" />{result.locationHint}</p>}
-                {result.matchingAvailable === false ? (
+                {hasText(result.locationHint) && <p className="location-warning"><InfoCircleOutlined aria-hidden="true" />{result.locationHint}</p>}
+                {matches === null ? (
                   <p role="status">{draft ? '暂时查询不到相似报修，仍可采用草稿或手动提交。' : '暂时查询不到相似报修，仍可手动提交。'}</p>
-                ) : result.matches.length > 0 ? (
+                ) : matches.length > 0 ? (
                   <section>
                     <h3>可能是同一处故障</h3>
                     <p>可以关注已有进度，也可以继续提交。</p>
-                    {result.matches.map(match => <Match key={match.ticket.id} match={match} />)}
+                    {matches.map(match => <Match key={match.ticket.id} match={match} />)}
                   </section>
-                ) : <p>没有找到相似工单。</p>}
+                ) : <p>AI 暂未推荐相似工单。</p>}
                 <Button type="link" block onClick={dismiss}>忽略建议</Button>
               </>
+            ) : advice === 'slow' ? (
+              <Button className="assist-trigger" block htmlType="button" onClick={dismiss}>停止等待</Button>
             ) : assistantOpen && (
               <Button className="assist-trigger" block onClick={assist} disabled={submitting} loading={advice === 'pending'}>
-                {advice === 'offline' ? '再试一次' : '整理并查找相似报修'}
+                {advice === 'offline' || advice === 'timeout' ? '再试一次' : '整理并查找相似报修'}
               </Button>
+            )}
+            {assistantInput.areaId && ((result && !matches?.length) || advice === 'offline' || advice === 'timeout') && (
+              <Link target="_blank" rel="noopener noreferrer"
+                to={`/reports/summaries?areaId=${encodeURIComponent(assistantInput.areaId)}&status=UNCLAIMED,IN_PROGRESS,PENDING_ACCEPTANCE`}>
+                查看本区域未关闭工单（新窗口）
+              </Link>
             )}
             {assistantOpen && <Button block onClick={() => { dismiss(); setAssistantOpen(false); }}>关闭助手</Button>}
           </div>

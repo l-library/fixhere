@@ -5,7 +5,7 @@ test.use({ viewport: { width: 1280, height: 720 }, locale: 'zh-CN', timezoneId: 
 test('a reporter reviews AI suggestions, submits and tracks a repair request', async ({ page }, testInfo) => {
   const areas = [{ id: 'library', name: '图书馆' }, { id: 'hall', name: '第一教学楼' }, { id: 'canteen', name: '食堂' }];
   const categories = ['公共照明', '给排水', '门窗', '桌椅', '公共空调'].map((name, i) => ({ id: String(i), name }));
-  const originalDescription = '昨天下午开始，二楼东区靠窗的第二盏灯一直闪烁，影响自习。';
+  const originalDescription = '昨天下午开始，二楼东区阅览室靠窗的第二盏灯一直闪烁，影响自习。';
   const draft = { title: '二楼东区阅览室灯管闪烁', categoryId: '0', locationText: '二楼东区阅览室', description: '二楼东区阅览室靠窗的第二盏灯持续闪烁，影响自习。' };
   const mine = {
     id: 'new', areaId: 'library', areaName: '图书馆', categoryName: '公共照明', title: draft.title,
@@ -31,6 +31,7 @@ test('a reporter reviews AI suggestions, submits and tracks a repair request', a
       status: 'CLOSED', priority: 'LOW', assigneeId: 'tech', version: 4, createdAt: '2026-12-09T08:05:00Z', updatedAt: '2026-12-10T08:05:00Z' },
   ];
 
+  let checks = 0;
   // Intercept both the collection POST and all subpaths. No session or model service is required.
   await page.route(/\/api\/v1\//, route => {
     const request = route.request();
@@ -45,11 +46,14 @@ test('a reporter reviews AI suggestions, submits and tracks a repair request', a
       case 'GET/reports/options': return route.fulfill({ json: { areas, categories } });
       case 'GET/reports/csrf': return route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', token: 'fixture' } });
       case 'POST/reports/assistance':
-        expect(request.postDataJSON()).toEqual({ areaId: 'library', originalDescription, locationText: '' });
+        expect(request.postDataJSON()).toEqual({
+          areaId: 'library', originalDescription, locationText: checks === 0 ? '' : draft.locationText,
+        });
+        checks++;
         return route.fulfill({ json: {
-        available: true, matchingAvailable: true, draft, locationHint: null,
-        matches: [{ ticket: similar, reason: '地点和故障现象相近，请核对是否为同一处故障。' }],
-      } });
+          available: true, matchingAvailable: true, draft, locationHint: null,
+          matches: [{ ticket: similar, reason: '地点和故障现象相近，请核对是否为同一处故障。' }],
+        } });
       case 'POST/tickets':
         expect(request.postDataJSON()).toEqual({ areaId: 'library', originalDescription, priority: 'NORMAL', ...draft });
         return route.fulfill({ status: 201, json: ticket });
@@ -72,7 +76,13 @@ test('a reporter reviews AI suggestions, submits and tracks a repair request', a
 
   await page.getByRole('button', { name: '开始描述' }).click();
   await page.getByLabel('故障所在区域', { exact: true }).selectOption('library');
-  await page.getByLabel('告诉 AI 你遇到的问题').fill(originalDescription);
+  const problem = page.getByLabel('告诉 AI 你遇到的问题');
+  await problem.fill('   ');
+  await page.getByRole('button', { name: '整理并查找相似报修' }).click();
+  await expect(problem).toBeFocused();
+  await expect(page.getByRole('alert')).toContainText('空格');
+  await problem.fill(originalDescription);
+  await expect(page.getByRole('alert')).toHaveCount(0);
   await page.getByRole('button', { name: '整理并查找相似报修' }).click();
   await expect(page.getByRole('heading', { name: '可能是同一处故障' })).toBeVisible();
   await expect(page.getByText('照明闪烁', { exact: true })).toBeVisible();
@@ -88,6 +98,17 @@ test('a reporter reviews AI suggestions, submits and tracks a repair request', a
   await expect(page.getByRole('combobox', { name: /^所在区域/ })).toHaveValue('library');
   await expect(page.getByLabel('具体位置')).toHaveValue(draft.locationText);
   await expect(page.getByRole('radio', { name: '公共照明' })).toBeChecked();
+  await expect(page.getByText(/具体位置已更新/)).toBeVisible();
+  await expect(page.getByRole('button', { name: '关注这张工单' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '采用草稿' })).toHaveCount(0);
+  expect(checks).toBe(1);
+  await page.getByRole('button', { name: '整理并查找相似报修' }).click();
+  await page.getByRole('button', { name: '采用草稿' }).click();
+  await expect(page.getByRole('button', { name: '关注这张工单' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '采用草稿' })).toHaveCount(0);
+  await expect(page.getByText('草稿已填入，请核对后提交。')).toBeVisible();
+  expect(checks).toBe(2);
+  await capture('applied');
   await page.getByRole('button', { name: '提交报修' }).click();
   await expect(page.getByRole('article')).toContainText('待领取');
   await expect(page.getByLabel('补充说明')).toBeVisible();

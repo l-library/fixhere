@@ -20,12 +20,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Replay incorrect provider decisions through the same entry points as AC-08 and the report form. */
+/** Check model selection, controlled summaries and the same failure handling as the form. */
 class DuplicateMatchingTest {
     private enum Reply { ALL, NONE, INVALID, TIMEOUT }
     private final JsonMapper mapper = JsonMapper.builder().build();
@@ -83,57 +82,30 @@ class DuplicateMatchingTest {
     }
 
     @ParameterizedTest
-    @CsvSource(delimiter = '|', value = {
-            "水龙头关紧后还在滴水。|一楼东门洗手池从左数第三个|水龙头关紧后还在滴水。|一楼东门洗手池从左数第二个",
-            "第一张桌子的抽屉掉了。|四楼408教室第一排靠窗|这排靠窗的桌子抽屉脱落了。|四楼408教室最后一排靠窗",
-            "夜里这盏路灯不亮。|西门外路灯杆07号|晚上路灯不亮，旁边几盏正常。|西门外路灯杆08号",
-            "龙头关了还漏水。|一楼靠南门的洗手池|水龙头没有漏，漏水的是下面的水管。|一楼靠南门的洗手池"
-    })
-    void conflictingEvidenceRejectsProviderHit(String fault, String place, String oldFault, String oldPlace) {
-        var result = assistant().matchOnly(fault, place, candidate(oldFault, oldPlace));
-        assertThat(result.available()).isTrue();
-        assertThat(result.matches()).isEmpty();
-    }
-
-    @ParameterizedTest
     @EnumSource(Reply.class)
-    void stuckWaterOutletIsSuggestedOnceOnlyAfterValidResponse(Reply mode) {
+    void onlyShowsWhatTheProviderSelected(Reply mode) {
         reply = mode;
         var existing = candidate("左边开关卡死，接不到水。", "一楼西门外饮水台左侧");
         var result = assistant().matchOnly("饮水台左边的水龙头拧不动，出不了水。", "一楼西门外饮水处", existing);
-        if (mode == Reply.INVALID || mode == Reply.TIMEOUT) {
-            assertThat(result.failureCode()).isEqualTo(mode == Reply.TIMEOUT ? "TIMEOUT" : "INVALID_RESPONSE");
-            assertThat(result.matches()).isEmpty();
-        } else {
-            assertThat(result.available()).isTrue();
-            assertThat(result.matches()).extracting(Match::ticketId).containsExactly(existing.id());
+        switch (mode) {
+            case ALL -> assertThat(result.matches()).extracting(Match::ticketId).containsExactly(existing.id());
+            case NONE -> assertThat(result.available()).isTrue();
+            case INVALID -> assertThat(result.failureCode()).isEqualTo("INVALID_RESPONSE");
+            case TIMEOUT -> assertThat(result.failureCode()).isEqualTo("TIMEOUT");
         }
-    }
-
-    @ParameterizedTest
-    @CsvSource(delimiter = '|', value = {
-            "从前数|从后数|从后数第3排",
-            "从北往南数|从南往北数|从南数第3排"
-    })
-    void keepsReverseRowMatchesAndRejectsOnlyConflictsFromTheSameOrigin(
-            String forward, String backward, String expectedHint) {
-        var reverse = candidate("靠窗座椅松动", backward + "第三排靠窗座椅");
-        var different = candidate("靠窗座椅松动", forward + "第三排靠窗座椅");
-        var result = assistant().suggest(new ReportAssistant.Input("靠窗座椅松动", forward + "第二排靠窗座椅",
-                "教学楼", "", List.of(), List.of(reverse, different)));
-        assertThat(result.matchingAvailable()).isTrue();
-        assertThat(result.matches()).extracting(Match::ticketId).containsExactly(reverse.id());
-        assertThat(requests).anySatisfy(data -> assertThat(mapper.readTree(data)
-                .at("/candidates/0/locationText").asString()).contains(expectedHint).doesNotContain("靠窗座椅"));
+        if (mode != Reply.ALL) assertThat(result.matches()).isEmpty();
+        assertThat(requests).hasSize(1);
     }
 
     @Test
-    void unknownRowOriginNeitherVetoesTheMatchNorLeaksTheLandmark() {
-        var existing = candidate("靠窗座椅松动", "从讲台数第三排靠窗座椅");
-        var result = assistant().matchOnly("靠窗座椅松动", "第二排靠窗座椅", existing);
+    void unfamiliarCategorySurvivesWithoutLeakingOtherReportersText() {
+        var existing = ReportSuggestions.candidate(UUID.randomUUID(), "展陈设备",
+                "悬挂装置失灵，取件码1234，联系小陈", "北侧展厅，工号9876");
+        var result = assistant().matchOnly("展示装置不动了", "北侧", existing);
         assertThat(result.matches()).extracting(Match::ticketId).containsExactly(existing.id());
-        assertThat(requests).singleElement().satisfies(data ->
-                assertThat(data).doesNotContain("讲台", "第三排", "第3排"));
+        assertThat(requests).singleElement().satisfies(body -> assertThat(body)
+                .contains("展陈设备", "失灵", "北侧")
+                .doesNotContain("悬挂", "1234", "小陈", "9876", "comparison", existing.id().toString()));
     }
 
     @Test
@@ -147,20 +119,20 @@ class DuplicateMatchingTest {
         assertThat(result.matches()).isEmpty();
         assertThat(requests).anySatisfy(data -> {
             var fields = mapper.readTree(data).at("/candidates/0");
-            assertThat(fields.path("description").asString()).contains("开关", "无法出水").doesNotContain("门");
+            assertThat(fields.path("description").asString()).contains("开关", "接不到水").doesNotContain("门");
             assertThat(fields.path("locationText").asString()).contains("左侧");
             assertThat(data).doesNotContain("补充甲", "补充乙");
         });
     }
 
     @Test
-    void suggestionsKeepTheRightCandidateAndDoNotForwardPrivateDetails() {
+    void retainsBothModelSuggestionsForHumanReviewWithoutForwardingPrivateDetails() {
         var other = candidate("路灯不亮。", "西门外路灯杆08号");
         var same = candidate("路灯不亮。值班记录甲，联系人小陈，电话13800001234", "西门外路灯杆07号，工号9876");
         var result = assistant().suggest(new ReportAssistant.Input("夜里这盏路灯不亮。", "西门外路灯杆07号",
                 "操场", "", List.of(), List.of(other, same)));
         assertThat(result.matchingAvailable()).isTrue();
-        assertThat(result.matches()).extracting(Match::ticketId).containsExactly(same.id());
+        assertThat(result.matches()).extracting(Match::ticketId).containsExactly(other.id(), same.id());
         assertThat(requests).hasSize(2).allSatisfy(body -> assertThat(body)
                 .doesNotContain("值班记录甲", "小陈", "13800001234", "9876", same.id().toString(), other.id().toString()));
     }

@@ -33,7 +33,7 @@ python3 -m unittest discover -s scripts -p 'test_*duplicates.py'
 python3 scripts/evaluate_duplicates.py --live backend/target/duplicates.jsonl
 ```
 
-[脚本](../../../scripts/evaluate_duplicates.py)校验固定的虚构样本指纹，只将入选的文本对交给[测试入口](../../../backend/src/test/java/com/fixhere/tickets/DuplicateEvaluation.java)。它复用 [ReportSuggestions](../../../backend/src/main/java/com/fixhere/tickets/ReportSuggestions.java) 的脱敏与候选关键词提取，再由 [ReportAssistant](../../../backend/src/main/java/com/fixhere/ai/ReportAssistant.java) 使用正式查重提示词、请求与响应校验。样本没有候选类别，按空类别处理。此评估不覆盖数据库检索、批量排序或带类别的效果。
+[脚本](../../../scripts/evaluate_duplicates.py)校验固定的虚构样本指纹，只将入选的文本对交给[测试入口](../../../backend/src/test/java/com/fixhere/tickets/DuplicateEvaluation.java)。它复用 [ReportSuggestions](https://github.com/l-library/fixhere/blob/19dc6363a0c8cb9cce413c85e92a942620a34d99/backend/src/main/java/com/fixhere/tickets/ReportSuggestions.java) 的脱敏与候选关键词提取，再由 [ReportAssistant](https://github.com/l-library/fixhere/blob/19dc6363a0c8cb9cce413c85e92a942620a34d99/backend/src/main/java/com/fixhere/ai/ReportAssistant.java) 使用正式查重提示词、请求与响应校验。样本没有候选类别，按空类别处理。此评估不覆盖数据库检索、批量排序或带类别的效果。
 
 上述命令会尝试所有 24 组候选，包括标签留空的候选。每组只查重，不生成草稿，单次运行不自动重试。第 6 节的第二轮分段调用了同一脚本中的 `live` 函数，另行限制了编号和次数。遇到 HTTP 401、403、429 或 TLS、DNS、连接建立错误时停止后续请求。结果文件首行记录模型、带时区的日期、Git 提交 SHA、评估相关源码与样本各自的 SHA-256，后续逐行只记录样本编号和结果状态。源码指纹覆盖当前工作区中参与查重的 Java 文件、评估入口、构建配置和相关脚本，可区分同一提交上的本地修改。保留结果文件，清理构建目录前先移出 `backend/target`。
 
@@ -106,7 +106,7 @@ python3 scripts/evaluate_duplicates.py --score docs/ai4se/evidence/report-duplic
 
 ### 误差分析
 
-离线复用本轮的 [ReportSuggestions.candidate](../../../backend/src/main/java/com/fixhere/tickets/ReportSuggestions.java) 核对已有工单的关键词。下表只展示可观察的输入差异，无法由此断定模型误判的唯一原因。
+离线复用本轮的 [ReportSuggestions.candidate](https://github.com/l-library/fixhere/blob/19dc6363a0c8cb9cce413c85e92a942620a34d99/backend/src/main/java/com/fixhere/tickets/ReportSuggestions.java) 核对已有工单的关键词。下表只展示可观察的输入差异，无法由此断定模型误判的唯一原因。
 
 | 误报样本 | 原始描述中的差别 | 模型收到的已有工单地点词 | 模型收到的设施与故障词 |
 | --- | --- | --- | --- |
@@ -131,7 +131,7 @@ python3 scripts/evaluate_duplicates.py --score docs/ai4se/evidence/report-duplic
 
 ## 7. 2026-12-16 修复与离线回归
 
-针对上述 5 个错例，成员 B 要求先解决已发现的误报和漏报。[候选提取](../../../backend/src/main/java/com/fixhere/tickets/ReportSuggestions.java)补充受控的定位与故障词，区分方位门与门体。[查重特征](../../../backend/src/main/java/com/fixhere/ai/DuplicateFeatures.java)在脱敏后提取，[判定入口](../../../backend/src/main/java/com/fixhere/ai/ReportAssistant.java)继续严格校验模型返回的全部下标和原因码。结果仍经过权限与工单状态检查，只提示，不自动合并。
+针对上述 5 个错例，成员 B 要求先解决已发现的误报和漏报。[候选提取](https://github.com/l-library/fixhere/blob/19dc6363a0c8cb9cce413c85e92a942620a34d99/backend/src/main/java/com/fixhere/tickets/ReportSuggestions.java)补充受控的定位与故障词，区分方位门与门体。[查重特征](https://github.com/l-library/fixhere/blob/19dc6363a0c8cb9cce413c85e92a942620a34d99/backend/src/main/java/com/fixhere/ai/DuplicateFeatures.java)在脱敏后提取，[判定入口](https://github.com/l-library/fixhere/blob/19dc6363a0c8cb9cce413c85e92a942620a34d99/backend/src/main/java/com/fixhere/ai/ReportAssistant.java)继续严格校验模型返回的全部下标和原因码。结果仍经过权限与工单状态检查，只提示，不自动合并。
 
 | 样本 | 上次有效判定 | 回放时的处理 |
 | --- | --- | --- |
@@ -143,7 +143,7 @@ python3 scripts/evaluate_duplicates.py --score docs/ai4se/evidence/report-duplic
 
 离线回放固定第 6 节中 20 个有效的 `MATCH` 或 `NO_MATCH`。本地模拟服务分别返回候选 0 和标准原因码，或空列表。只有这 5 个判定改变，其余 15 个保持原判。超时 3 组、未标注 1 组和业务过滤 6 组没有回放。回放没有请求校内模型，未验证模型看到新关键词和提示词时的反应。不能据此计算新版本的真实准确率或提升幅度。
 
-[回归测试](../../../backend/src/test/java/com/fixhere/tickets/DuplicateMatchingTest.java)覆盖 5 组错例、混合候选、无效响应、歧义和超时降级。[边界测试](../../../backend/src/test/java/com/fixhere/ai/DuplicateFeaturesTest.java)另查反向计数、中文数字、不同量词、否定描述和多种饮水设备情形。可在 `backend/` 中执行下列离线命令。
+[回归测试](https://github.com/l-library/fixhere/blob/19dc6363a0c8cb9cce413c85e92a942620a34d99/backend/src/test/java/com/fixhere/tickets/DuplicateMatchingTest.java)覆盖 5 组错例、混合候选、无效响应、歧义和超时降级。[边界测试](https://github.com/l-library/fixhere/blob/19dc6363a0c8cb9cce413c85e92a942620a34d99/backend/src/test/java/com/fixhere/ai/DuplicateFeaturesTest.java)另查反向计数、中文数字、不同量词、否定描述和多种饮水设备情形。复现该历史版本时，在 [`19dc636`](https://github.com/l-library/fixhere/tree/19dc6363a0c8cb9cce413c85e92a942620a34d99) 的 `backend/` 中执行下列离线命令。
 
 ```sh
 ./mvnw -o -Dtest=DuplicateFeaturesTest,DuplicateMatchingTest,ReportAssistantTest test

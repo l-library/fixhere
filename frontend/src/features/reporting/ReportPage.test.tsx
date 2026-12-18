@@ -27,7 +27,7 @@ const ticket: TicketDetail = {
 };
 const emptyComments: Page<Comment> = { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
 const suggestion: Suggestion = {
-  available: true, draft: { title: '阅览室照明异常', categoryId: 'light', locationText: '阅览室东侧', description: '阅览室东侧照明持续异常，请尽快检查。' },
+  available: true, matchingAvailable: true, draft: { title: '阅览室照明异常', categoryId: 'light', locationText: '阅览室东侧', description: '阅览室东侧照明持续异常，请尽快检查。' },
   locationHint: '请确认楼层', matches: [{ ticket: summary, reason: '同一区域的照明故障' }],
 };
 const page = <T,>(item: T): Page<T> => ({ items: [item], page: 0, size: 20, totalPages: 1, totalElements: 1 });
@@ -50,11 +50,15 @@ beforeEach(() => {
   vi.spyOn(files, 'listMarkers').mockResolvedValue([]);
 });
 
-async function startAssist(user: ReturnType<typeof userEvent.setup>) {
+async function prepareAssist(user: ReturnType<typeof userEvent.setup>) {
   const trigger = screen.queryByRole('button', { name: '开始描述' });
   if (trigger) await user.click(trigger);
   await user.selectOptions(screen.getByLabelText('故障所在区域'), 'lib');
   fireEvent.change(screen.getByLabelText('告诉 AI 你遇到的问题'), { target: { value: ticket.originalDescription } });
+}
+
+async function startAssist(user: ReturnType<typeof userEvent.setup>) {
+  await prepareAssist(user);
   await user.click(screen.getByRole('button', { name: '整理并查找相似报修' }));
 }
 
@@ -157,9 +161,69 @@ describe('校园设施报修', () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it('keeps the match, follow state and location warning when a draft only changes title or category', async () => {
+    const assist = vi.spyOn(reports, 'assist').mockResolvedValue({
+      ...suggestion, draft: { description: ticket.description, title: '照明闪烁', categoryId: 'light', locationText: '' },
+    });
+    vi.spyOn(reports, 'follow').mockResolvedValue(undefined);
+    const user = await fill();
+    await user.clear(screen.getByLabelText('具体位置'));
+    await startAssist(user);
+    await user.click(await screen.findByText('关注这张工单'));
+    await user.click(screen.getByText('采用草稿'));
+    expect(screen.getByText('已关注，查看进度')).toBeVisible();
+    expect(screen.getByText(/请确认楼层/)).toBeVisible();
+    expect(screen.queryByText('采用草稿')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('工单标题')).toHaveValue('照明闪烁');
+    await user.type(screen.getByLabelText('工单标题'), '（东侧）');
+    expect(screen.getByText('已关注，查看进度')).toBeVisible();
+    await user.type(screen.getByLabelText('具体位置'), '走廊');
+    expect(screen.queryByText('已关注，查看进度')).not.toBeInTheDocument();
+    expect(screen.queryByText(/请确认楼层/)).not.toBeInTheDocument();
+    expect(assist).toHaveBeenCalledOnce();
+  });
+
+  it('rechecks with the adopted location only after confirmation, never on its own', async () => {
+    const assist = vi.spyOn(reports, 'assist').mockResolvedValue(suggestion);
+    const user = await fill();
+    await startAssist(user);
+    await user.click(await screen.findByText('采用草稿'));
+    expect(assist).toHaveBeenCalledOnce();
+    expect(screen.queryByText(/请确认楼层|关注这张工单/)).not.toBeInTheDocument();
+    await user.click(screen.getByText('整理并查找相似报修'));
+    expect(assist).toHaveBeenLastCalledWith({
+      areaId: 'lib', originalDescription: ticket.originalDescription, locationText: suggestion.draft!.locationText,
+    }, expect.anything());
+    await user.click(await screen.findByText('采用草稿'));
+    expect(screen.getByText('关注这张工单')).toBeVisible();
+    await user.type(screen.getByLabelText('告诉 AI 你遇到的问题'), '另一处');
+    expect(screen.queryByText('关注这张工单')).not.toBeInTheDocument();
+    await user.click(screen.getByText('整理并查找相似报修'));
+    expect(assist.mock.calls[2][0].locationText).toBe('');
+  });
+
+  it('focuses the missing field and rejects whitespace before asking for advice', async () => {
+    const assist = vi.spyOn(reports, 'assist').mockResolvedValue(suggestion);
+    vi.spyOn(reports, 'options').mockResolvedValue(options);
+    const user = open();
+    await user.click(await screen.findByText('开始描述'));
+    const run = screen.getByText('整理并查找相似报修');
+    await user.click(run);
+    expect(screen.getByLabelText('故障所在区域')).toHaveFocus();
+    await user.selectOptions(screen.getByLabelText('故障所在区域'), 'lib');
+    const description = screen.getByLabelText('告诉 AI 你遇到的问题');
+    await user.type(description, '   ');
+    await user.click(run);
+    expect(description).toHaveFocus();
+    expect(screen.getByRole('alert')).toHaveTextContent('空格');
+    expect(assist).not.toHaveBeenCalled();
+    await user.type(description, '灯闪');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('retries a failed request and keeps manual fields when draft values are missing or obsolete', async () => {
     vi.spyOn(reports, 'assist').mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce({
-      ...suggestion, draft: { title: '需要维修', locationText: '', categoryId: 'removed', description: '' },
+      ...suggestion, draft: { title: '需要维修', locationText: '', categoryId: 'removed', description: ticket.originalDescription },
     });
     const user = await fill();
     await startAssist(user);
@@ -170,6 +234,93 @@ describe('校园设施报修', () => {
     expect(screen.getByRole('radio', { name: '门窗' })).toBeChecked();
     expect(screen.getByLabelText('故障描述')).toHaveValue(ticket.originalDescription);
     expect(screen.getByLabelText('具体位置')).toHaveFocus();
+  });
+
+  it('lets the reporter stop a slow check and ignores late results and timers', async () => {
+    const pending = deferred<Suggestion>();
+    const assist = vi.spyOn(reports, 'assist').mockReturnValueOnce(pending.promise);
+    const create = vi.spyOn(reports, 'create');
+    const user = await fill();
+    await user.type(screen.getByLabelText('工单标题'), ticket.title);
+    await prepareAssist(user);
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByText('整理并查找相似报修'));
+      act(() => vi.advanceTimersByTime(8_000));
+      expect(screen.getByText(/AI 响应较慢/)).toBeVisible();
+      expect(screen.getByRole('button', { name: '提交报修' })).toBeEnabled();
+      fireEvent.click(screen.getByRole('button', { name: '停止等待' }));
+      expect(assist.mock.calls[0][1]?.aborted).toBe(true);
+      expect(create).not.toHaveBeenCalled();
+      await act(async () => pending.resolve(suggestion));
+      act(() => vi.advanceTimersByTime(65_000));
+      expect(screen.queryByText(/等待超时|采用草稿|AI 暂未推荐相似工单/)).not.toBeInTheDocument();
+      expect(screen.getByText('整理并查找相似报修')).toBeVisible();
+      expect(screen.getByLabelText('工单标题')).toHaveValue(ticket.title);
+      expect(assist).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('coalesces repeated clicks and accepts a fresh check immediately after stopping', async () => {
+    const stale = deferred<Suggestion>();
+    const fresh = deferred<Suggestion>();
+    const assist = vi.spyOn(reports, 'assist').mockReturnValueOnce(stale.promise).mockReturnValueOnce(fresh.promise);
+    const user = await fill();
+    await prepareAssist(user);
+    vi.useFakeTimers();
+    try {
+      const trigger = screen.getByText('整理并查找相似报修');
+      act(() => {
+        fireEvent.click(trigger);
+        fireEvent.click(trigger);
+      });
+      expect(assist).toHaveBeenCalledOnce();
+      act(() => vi.advanceTimersByTime(8_000));
+      fireEvent.click(screen.getByText('停止等待'));
+      fireEvent.click(screen.getByText('整理并查找相似报修'));
+      expect(assist).toHaveBeenCalledTimes(2);
+      expect(assist.mock.calls[0][1]?.aborted).toBe(true);
+      await act(async () => stale.resolve(suggestion));
+      expect(screen.queryByText('采用草稿')).not.toBeInTheDocument();
+      await act(async () => fresh.resolve({ ...suggestion, draft: null, matches: [] }));
+      expect(screen.getByText(/AI 暂未推荐相似工单/)).toBeVisible();
+      expect(assist.mock.calls[1][1]?.aborted).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('ends a hung check, preserves input and only retries on request', async () => {
+    const stale = deferred<Suggestion>();
+    const fresh = deferred<Suggestion>();
+    const assist = vi.spyOn(reports, 'assist').mockReturnValueOnce(stale.promise).mockReturnValueOnce(fresh.promise);
+    const user = await fill();
+    await prepareAssist(user);
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByText('整理并查找相似报修'));
+      act(() => vi.advanceTimersByTime(65_000));
+      expect(screen.getByText(/等待超时/)).toBeVisible();
+      expect(screen.getByLabelText('故障描述')).toHaveValue(ticket.originalDescription);
+      expect(screen.getByLabelText('具体位置')).toHaveValue(ticket.locationText);
+      expect(assist.mock.calls[0][1]?.aborted).toBe(true);
+      expect(assist).toHaveBeenCalledOnce();
+      fireEvent.click(screen.getByText('再试一次'));
+      await act(async () => stale.resolve(suggestion));
+      expect(screen.queryByText('采用草稿')).not.toBeInTheDocument();
+      act(() => vi.advanceTimersByTime(8_000));
+      expect(screen.getByText(/AI 响应较慢/)).toBeVisible();
+      await act(async () => fresh.resolve({ ...suggestion, matchingAvailable: false, matches: [] }));
+      act(() => vi.advanceTimersByTime(65_000));
+      expect(screen.getByText('采用草稿')).toBeVisible();
+      expect(screen.getByText(/暂时查询不到相似报修/)).toBeVisible();
+      expect(screen.queryByText(/停止等待|等待超时|AI 暂未推荐相似工单/)).not.toBeInTheDocument();
+      expect(assist).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('ignores advice after edits and allows manual submission while a second request is still pending', async () => {
@@ -220,13 +371,71 @@ describe('校园设施报修', () => {
     const user = await fill();
     await startAssist(user);
     expect(await screen.findByText('暂时查询不到相似报修，仍可采用草稿或手动提交。')).toBeVisible();
-    expect(screen.queryByText(/没有找到相似工单/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/AI 暂未推荐相似工单/)).not.toBeInTheDocument();
+    const browse = screen.getByRole('link', { name: /查看本区域未关闭工单/ });
+    expect(browse).toHaveAttribute('href', '/reports/summaries?areaId=lib&status=UNCLAIMED,IN_PROGRESS,PENDING_ACCEPTANCE');
+    expect(browse).toHaveAttribute('target', '_blank');
     await user.click(screen.getByText('采用草稿'));
     expect(screen.getByLabelText(/工单标题/)).toHaveValue('阅览室照明异常');
     await startAssist(user);
-    expect(await screen.findByText(/没有找到相似工单/)).toBeVisible();
+    expect(await screen.findByText(/AI 暂未推荐相似工单/)).toBeVisible();
+    expect(screen.getByRole('link', { name: /查看本区域未关闭工单/ })).toBeVisible();
     expect(screen.queryByText(/暂时查询不到相似报修/)).not.toBeInTheDocument();
   });
+
+  it.each([
+    { matchingAvailable: undefined, matches: [] },
+    { matchingAvailable: null, matches: suggestion.matches },
+    { matchingAvailable: 'true', matches: [] },
+    { matchingAvailable: true, matches: null },
+    { matches: [...suggestion.matches, null] },
+    { matches: [{ ticket: null, reason: '同一设施' }] },
+    { matches: [{ ticket: { ...summary, id: ' ' }, reason: '同一设施' }] },
+    { matches: [...suggestion.matches, { ticket: { ...summary }, reason: '另一条理由' }] },
+    { matches: [{ ticket: { ...summary, areaId: 'other' }, reason: '同一设施' }] },
+    { matches: [{ ticket: { ...summary, status: 'CLOSED' }, reason: '同一设施' }] },
+    { matches: [{ ticket: { ...summary, description: {} }, reason: '同一设施' }] },
+    { matches: [{ ticket: { ...summary, title: null }, reason: '同一设施' }] },
+    { matches: [{ ticket: { ...summary, locationText: ' ' }, reason: '同一设施' }] },
+    { matches: [{ ticket: { ...summary, priority: 'UNKNOWN' }, reason: '同一设施' }] },
+    { matches: [{ ticket: { ...summary, updatedAt: 'n/a' }, reason: '同一设施' }] },
+    { matches: Array.from({ length: 21 }, (_, i) => ({ ticket: { ...summary, id: String(i) }, reason: '同一设施' })) },
+    { matches: [{ ticket: summary, reason: {} }] },
+  ])('requires a confirmed duplicate check and a list of matches (%#)', async invalid => {
+    vi.spyOn(reports, 'assist').mockResolvedValue({ ...suggestion, ...invalid } as Suggestion);
+    const user = await fill();
+    await startAssist(user);
+    expect(await screen.findByText(/暂时查询不到相似报修/)).toBeVisible();
+    expect(screen.queryByText(/AI 暂未推荐相似工单|可能是同一处故障|仅比对同区域|关注这张工单/)).not.toBeInTheDocument();
+    expect(screen.getByText('采用草稿')).toBeEnabled();
+    expect(screen.getByRole('button', { name: '提交报修' })).toBeEnabled();
+    expect(screen.getByLabelText('故障描述')).toHaveValue(ticket.originalDescription);
+  });
+
+  it('keeps distinct ticket IDs in order even when two matches have identical summaries', async () => {
+    vi.spyOn(reports, 'assist').mockResolvedValue({
+      ...suggestion, matches: [...suggestion.matches, { ticket: { ...summary, id: 'second' }, reason: '同一设施' }],
+    });
+    const follow = vi.spyOn(reports, 'follow').mockResolvedValue(undefined);
+    const user = await fill();
+    await startAssist(user);
+    const buttons = await screen.findAllByRole('button', { name: '关注这张工单' });
+    expect(buttons).toHaveLength(2);
+    await user.click(buttons[1]);
+    expect(follow).toHaveBeenCalledExactlyOnceWith('second', true);
+  });
+
+  it.each([undefined, {}, '', '   ', '已[已隐去]', '长'.repeat(5001)])(
+    'keeps valid matches and rejects an invalid draft description (%#)', async description => {
+      vi.spyOn(reports, 'assist').mockResolvedValue({
+        ...suggestion, draft: { ...suggestion.draft, description }, locationHint: {},
+      } as unknown as Suggestion);
+      const user = await fill();
+      await startAssist(user);
+      expect(await screen.findByText('关注这张工单')).toBeEnabled();
+      expect(screen.queryByText('采用草稿')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('故障描述')).toHaveValue(ticket.originalDescription);
+    });
 
   it('preserves the manual form through unavailable assistance and failed submission', async () => {
     vi.spyOn(reports, 'assist').mockResolvedValue({ ...suggestion, available: false });
@@ -312,6 +521,42 @@ describe('校园设施报修', () => {
     expect(screen.queryByText(ticket.reporterName)).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /图片|验收/ })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('补充说明')).not.toBeInTheDocument();
+  });
+
+  it.each(['list', 'detail'])('returns to a valid filtered page after unfollowing the final row from %s', async source => {
+    const last = { ...summary, following: true };
+    let removed = false;
+    vi.spyOn(reports, 'summary').mockResolvedValue(last);
+    vi.spyOn(reports, 'follow').mockImplementation(async () => { removed = true; });
+    const summaries = vi.spyOn(reports, 'summaries').mockImplementation(async params => {
+      if (params.get('page') === '0') return { ...page({ ...last, id: 'first', title: '部件松脱' }), size: 1 };
+      return { items: removed ? [] : [last], page: 1, size: 1, totalPages: removed ? 1 : 2, totalElements: removed ? 1 : 2 };
+    });
+    const user = open('/reports/following?status=IN_PROGRESS&sort=createdAt,desc&size=1&page=1');
+    await screen.findByText('照明异常');
+    if (source === 'detail') {
+      await user.click(screen.getByText('照明异常'));
+      await screen.findByText('故障详情');
+    }
+    await user.click(screen.getByText('取消关注'));
+    if (source === 'detail') {
+      await screen.findByText('关注工单');
+      await user.click(screen.getByText(/返回列表/));
+    }
+    expect(await screen.findByText('部件松脱')).toBeVisible();
+    expect(summaries).toHaveBeenLastCalledWith(
+      new URLSearchParams('status=IN_PROGRESS&sort=createdAt,desc&size=1&page=0'), true, expect.anything());
+    expect(screen.queryByText('还没有关注工单')).not.toBeInTheDocument();
+  });
+
+  it('corrects an empty out-of-range page once, even when all follows are gone', async () => {
+    const summaries = vi.spyOn(reports, 'summaries').mockImplementation(async params => ({
+      items: [], page: Number(params.get('page')), size: 20, totalPages: 0, totalElements: 0,
+    }));
+    open('/reports/following?page=5');
+    expect(await screen.findByText('还没有关注工单')).toBeVisible();
+    expect(summaries.mock.calls.map(([params]) => params.get('page'))).toEqual(['5', '0']);
+    expect(screen.queryByText('上一页')).not.toBeInTheDocument();
   });
 
   it('browses a safe summary and toggles following without requesting private details', async () => {

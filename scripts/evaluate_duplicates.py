@@ -52,7 +52,7 @@ def load_samples():
 def source_digest():
     source = ROOT / "backend/src/main/java/com/fixhere"
     digest = hashlib.sha256()
-    for path in (source / "ai/ReportAssistant.java", source / "ai/DuplicateFeatures.java",
+    for path in (source / "ai/ReportAssistant.java", source / "ai/MatchAnswer.java",
                  source / "config/AiProperties.java",
                  source / "tickets/ReportSuggestions.java", ROOT / "backend/pom.xml",
                  ROOT / "backend/src/test/java/com/fixhere/tickets/DuplicateEvaluation.java",
