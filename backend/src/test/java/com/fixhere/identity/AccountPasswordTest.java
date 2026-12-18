@@ -86,6 +86,19 @@ class AccountPasswordTest {
     }
 
     @Test
+    void adminCannotResetTheirOwnPassword() {
+        when(identity.currentHasRole(Role.SYSTEM_ADMIN)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.resetPassword(accountId, "reset-password"))
+                .isInstanceOfSatisfying(ApiProblemException.class, failure -> {
+                    assertThat(failure.status()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(failure.code()).isEqualTo("VALIDATION_FAILED");
+                });
+        assertThat(encoder.matches("old-password", account.getPasswordHash())).isTrue();
+        assertThat(account.getCredentialsVersion()).isZero();
+    }
+
+    @Test
     void resetByNonAdminIsDenied() {
         UUID actor = UUID.randomUUID();
         Account plain = new Account(actor, "plain", "普通", encoder.encode("x"),

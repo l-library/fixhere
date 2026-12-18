@@ -1,13 +1,22 @@
 package com.fixhere.files;
 
+import java.nio.file.Path;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.IllegalTransactionStateException;
@@ -18,6 +27,8 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import com.fixhere.config.ApiProblemException;
+import com.fixhere.identity.AccountPrincipal;
+import com.fixhere.identity.IdentityService;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -31,18 +42,21 @@ class FileBindingIT {
     @Container
     static final PostgreSQLContainer DATABASE = new PostgreSQLContainer("postgres:17.12-alpine")
             .withDatabaseName("fixhere").withUsername("fixhere");
+    @TempDir static Path storage;
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", DATABASE::getJdbcUrl);
         registry.add("spring.datasource.username", DATABASE::getUsername);
         registry.add("spring.datasource.password", DATABASE::getPassword);
+        registry.add("fixhere.storage.directory", () -> storage.toString());
     }
 
     @Autowired FileStorageService service;
     @Autowired StoredFileRepository files;
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager manager;
+    @Autowired IdentityService identity;
 
     private UUID uploader;
     private UUID fileId;
@@ -174,6 +188,75 @@ class FileBindingIT {
             assertThat(files.findById(fileId).orElseThrow().isBound()).isTrue();
         } finally {
             tx1Commit.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void cleanupAndBindingUseTheSameLockOrderAndPreserveNewlyBoundFiles() throws Exception {
+        UUID admin = UUID.randomUUID();
+        jdbc.update("""
+                insert into fixhere.account(id,username,display_name,password_hash,created_at,updated_at)
+                values (?,?,'管理员','unused',now(),now())
+                """, admin, "admin_" + admin);
+        jdbc.update("insert into fixhere.account_role values (?, 'SYSTEM_ADMIN')", admin);
+        UUID low = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        UUID high = UUID.fromString("80000000-0000-0000-0000-000000000002");
+        for (UUID id : List.of(low, high)) {
+            jdbc.update("""
+                    insert into fixhere.stored_file(id,storage_key,original_name,media_type,size_bytes,uploader_id,bound,created_at)
+                    values (?,?,'expired.png','image/png',10,?,false,?)
+                    """, id, id + ".png", uploader,
+                    java.sql.Timestamp.from(Instant.now().minusSeconds(id.equals(low) ? 8 * 86400 : 9 * 86400)));
+        }
+        // Candidate age order is deliberately the opposite of the shared UUID lock order.
+        assertThat(files.findExpiredUnboundIds(Instant.now().minusSeconds(7 * 86400)))
+                .containsExactly(high, low);
+        var binderLocked = new CountDownLatch(1);
+        var allowBinder = new CountDownLatch(1);
+        var cleanupPid = new CompletableFuture<Integer>();
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            var binder = pool.submit(() -> new TransactionTemplate(manager).executeWithoutResult(tx -> {
+                jdbc.execute("set local lock_timeout='5s'");
+                identity.lockAccountsForUpdate(List.of(uploader));
+                files.lockOne(low).orElseThrow();
+                binderLocked.countDown();
+                await(allowBinder);
+                service.bindFiles(List.of(high, low), uploader);
+            }));
+            assertThat(binderLocked.await(10, TimeUnit.SECONDS)).isTrue();
+            var cleanup = pool.submit(() -> {
+                var principal = new AccountPrincipal(admin, "admin", "unused", List.of());
+                SecurityContextHolder.getContext().setAuthentication(
+                        new UsernamePasswordAuthenticationToken(principal, null, List.of()));
+                try {
+                    return new TransactionTemplate(manager).execute(tx -> {
+                        jdbc.execute("set local lock_timeout='5s'");
+                        cleanupPid.complete(jdbc.queryForObject("select pg_backend_pid()", Integer.class));
+                        return service.cleanupExpired();
+                    });
+                } finally {
+                    SecurityContextHolder.clearContext();
+                }
+            });
+            int pid = cleanupPid.get(10, TimeUnit.SECONDS);
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(4);
+            boolean waiting = false;
+            while (System.nanoTime() < deadline) {
+                waiting = Boolean.TRUE.equals(jdbc.queryForObject(
+                        "select cardinality(pg_blocking_pids(?)) > 0", Boolean.class, pid));
+                if (waiting) break;
+                Thread.sleep(20);
+            }
+            allowBinder.countDown();
+            assertThat(waiting).as("cleanup must wait for the binder's first file lock").isTrue();
+            binder.get(10, TimeUnit.SECONDS);
+            assertThat(cleanup.get(10, TimeUnit.SECONDS)).isZero();
+            assertThat(files.findById(low).orElseThrow().isBound()).isTrue();
+            assertThat(files.findById(high).orElseThrow().isBound()).isTrue();
+        } finally {
+            allowBinder.countDown();
             pool.shutdownNow();
         }
     }

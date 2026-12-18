@@ -13,7 +13,7 @@
 
 A 已开放（均相对 `/api/v1`）：`GET /auth/csrf`、`POST /auth/login`、`POST /auth/logout`、`POST /auth/change-password`、`GET /auth/me`、`GET/PUT /system/repair-policy`、`GET/POST /accounts`、`PUT /accounts/{id}/enabled`、`PUT /accounts/{id}/duties`、`POST /accounts/{id}/reset-password`、`GET/POST /areas`、`PUT /areas/{id}`、`GET/POST /categories`、`PUT /categories/{id}`、`GET/POST /map`、`GET /markers`、`PUT /areas/{id}/marker`、`POST /files`、`POST /files/cleanup`、`GET /files/{id}`。写操作要求 Session 与 CSRF；账号配置、区域/类别/地图写入与文件清理要求系统管理职责。登录会轮换 Session ID 并清除旧 CSRF，退出会使 Session 失效；登录/退出后重新获取 CSRF。停用账号的旧 Session 也会被拒绝。图片上传按实际内容识别 JPEG/PNG/WebP，先检查像素上限再解码；损坏内容返回 400 `VALIDATION_FAILED`。改密与重置成功后递增账号凭证版本，该账号全部既有 Session 再次请求即返回 401，须重新登录。
 
-`POST /auth/change-password`  body `{currentPassword, newPassword}`：当前账号自助改密，当前口令错误返回 400 `VALIDATION_FAILED`，成功 204。`POST /accounts/{id}/reset-password` body `{newPassword}`：仅系统管理员重置他人口令，成功 200；两者均要求新口令 8–64 位且不同于旧口令。前端在 `/account/password` 提供自助改密，管理员页提供逐账号重置。
+`POST /auth/change-password`  body `{currentPassword, newPassword}`：当前账号自助改密，当前口令错误返回 400 `VALIDATION_FAILED`，成功 204。`POST /accounts/{id}/reset-password` body `{newPassword}`：仅系统管理员重置他人口令，不能重置本人（400 `VALIDATION_FAILED`），成功 204（无响应体）；两者均要求新口令 8–64 位且不同于旧口令。前端在 `/account/password` 提供自助改密，管理员页提供逐账号重置。
 
 `POST /files/cleanup`：仅系统管理员，返回被删除的过期未绑定文件数量（整数）。未绑定文件每账号最多 20 张、合计 200 MiB，保留 7 天；上传时先清理本人过期文件再校验配额，超额 400 `VALIDATION_FAILED`。已绑定文件不计配额也不被清理。地图底图另限 10 MiB、4000 万像素，仅系统管理员可替换。详见 [SRS 1.0 FR-01/§4.3](docs/SRS.md) 与 AC-22/AC-23。
 

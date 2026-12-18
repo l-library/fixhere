@@ -152,7 +152,8 @@ public class FileStorageService {
     private int deleteExpired(List<UUID> ids, Instant cutoff) {
         if (ids.isEmpty()) return 0;
         List<String> storageKeys = new ArrayList<>();
-        for (UUID id : ids) {
+        // Match bindFiles' UUID order, regardless of candidate creation times.
+        for (UUID id : ids.stream().sorted(Comparator.comparing(UUID::toString)).toList()) {
             StoredFile file = files.lockOne(id).orElse(null);
             if (file == null || file.isBound() || !file.getCreatedAt().isBefore(cutoff)) continue;
             files.delete(file);

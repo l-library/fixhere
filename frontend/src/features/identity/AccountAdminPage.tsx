@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Button, Card, Form, Input, InputNumber, Modal, Select, Space, Table, Tag, Typography } from 'antd';
 import { identityApi, type AccountSummary, type Role } from './api';
+import { useAuth } from './AuthContext';
 import { listAreas, listCategories } from '../locations/api';
 import { ReportHeader } from '../reporting/ReportHeader';
 
@@ -18,6 +19,7 @@ interface AccountForm {
 }
 
 export function AccountAdminPage() {
+  const { me } = useAuth();
   const [accounts, setAccounts] = useState<AccountSummary[]>([]);
   const [areas, setAreas] = useState<LocationOption[]>([]);
   const [categories, setCategories] = useState<LocationOption[]>([]);
@@ -214,10 +216,10 @@ export function AccountAdminPage() {
                   <Space>
                     <Button size="small" disabled={busy} onClick={() => edit(account)}
                       aria-label={`编辑 ${account.username} 的职责与范围`}>编辑职责与范围</Button>
-                    <Button size="small" disabled={busy} onClick={() => {
+                    {me && account.id !== me.id && <Button size="small" disabled={busy} onClick={() => {
                       setResetting(account);
                       resetForm.resetFields();
-                    }}>重置密码</Button>
+                    }}>重置密码</Button>}
                     <Button size="small" disabled={busy} danger={account.enabled} onClick={() => void toggle(account)}>
                       {account.enabled ? '停用' : '启用'}
                     </Button>

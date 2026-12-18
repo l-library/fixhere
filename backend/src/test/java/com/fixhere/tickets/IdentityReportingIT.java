@@ -21,6 +21,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -146,16 +147,55 @@ class IdentityReportingIT {
         var targetSession = login(name);
         mvc.perform(get("/api/v1/auth/me").session(targetSession)).andExpect(status().isOk());
 
+        String newPassword = "密".repeat(64);
         mutate(post("/api/v1/accounts/" + target + "/reset-password"), admin,
-                Map.of("newPassword", "reset-by-admin"))
-                .andExpect(status().isOk());
+                Map.of("newPassword", newPassword))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
 
         mvc.perform(get("/api/v1/auth/me").session(targetSession)).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/auth/me").session(admin)).andExpect(status().isOk());
         var after = new MockHttpSession();
-        mutate(post("/api/v1/auth/login"), after, Map.of("username", name, "password", "reset-by-admin"))
+        mutate(post("/api/v1/auth/login"), after, Map.of("username", name, "password", newPassword))
                 .andExpect(status().isNoContent());
         mvc.perform(get("/api/v1/auth/me").session(after)).andExpect(status().isOk());
+    }
+
+    @Test
+    void adminCannotResetOwnPasswordOrInvalidateOwnSession() throws Exception {
+        UUID adminId = jdbc.queryForObject("select id from fixhere.account where username=?", UUID.class, adminName);
+        mutate(post("/api/v1/accounts/" + adminId + "/reset-password"), admin,
+                Map.of("newPassword", "reset-without-current-password"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+
+        mvc.perform(get("/api/v1/auth/me").session(admin)).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/auth/me").session(login(adminName))).andExpect(status().isOk());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {25, 64})
+    void legacyBCryptPasswordCanBeChangedToChineseAndUsedToLogin(int length) throws Exception {
+        jdbc.update("update fixhere.account set password_hash=? where id=?",
+                new BCryptPasswordEncoder().encode(PASSWORD), reporterId);
+        var legacySession = login(reporterName);
+        String password = "密".repeat(length);
+        mutate(post("/api/v1/auth/change-password"), legacySession,
+                Map.of("currentPassword", PASSWORD, "newPassword", password))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/auth/me").session(legacySession)).andExpect(status().isUnauthorized());
+
+        var after = new MockHttpSession();
+        mutate(post("/api/v1/auth/login"), after, Map.of("username", reporterName, "password", password))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/auth/me").session(after)).andExpect(status().isOk());
+        mutate(post("/api/v1/auth/change-password"), after,
+                Map.of("currentPassword", password, "newPassword", password))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        mutate(post("/api/v1/auth/login"), new MockHttpSession(),
+                Map.of("username", reporterName, "password", "密".repeat(length - 1) + "码"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
