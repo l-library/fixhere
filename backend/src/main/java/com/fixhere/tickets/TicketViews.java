@@ -1,7 +1,6 @@
 package com.fixhere.tickets;
 
 import static com.fixhere.tickets.ReportDtos.*;
-import static com.fixhere.ai.ReportAssistant.redact;
 import static com.fixhere.tickets.TicketAttachments.OwnerKind.REPAIR_RESULT;
 import static com.fixhere.tickets.TicketAttachments.OwnerKind.TICKET;
 
@@ -100,7 +99,7 @@ class TicketViews {
                 select exists(select 1 from fixhere.ticket_follow where ticket_id = ? and account_id = ?)
                 """).params(t.getId(), viewer.accountId()).query(Boolean.class).single();
         return new Summary(t.getId(), t.getAreaId(), t.getCategoryId(), t.getStatus(), t.getPriority(),
-                t.getCreatedAt(), t.getUpdatedAt(), redact(t.getTitle()), redact(t.getDescription()), redact(t.getLocationText()),
+                t.getCreatedAt(), t.getUpdatedAt(), t.getTitle(), t.getDescription(), t.getLocationText(),
                 viewer.areaName(t.getAreaId()),
                 viewer.categoryName(t.getCategoryId()), following);
     }

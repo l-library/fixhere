@@ -6,7 +6,7 @@ skinparam classAttributeIconSize 0
 skinparam nodesep 45
 skinparam ranksep 55
 hide methods
-title FixHere — 核心概念模型（SRS 0.9，非数据库 DDL）
+title FixHere — 核心概念模型（SRS 1.1，非数据库 DDL）
 class Account {
   id: UUID
   enabled: boolean
@@ -146,7 +146,8 @@ end note
 note right of Ticket
   B/C 共用模型；version 不是幂等键
   创建时可选优先级，默认 NORMAL，提交事件一致
-  有效账号可读规则脱敏的标题/描述/位置
+  有效账号可读原样公开的标题/正式描述/位置
+  不做规则脱敏，用户对自行写入的个人信息负责
   人员、沟通、附件和内部历史不在公开投影中
   仅待验收时 pendingRepairResultId 非空
   区域/类别停用：保留状态、处理人与结果指针

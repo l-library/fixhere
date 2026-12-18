@@ -21,10 +21,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Check model selection, controlled summaries and the same failure handling as the form. */
+/** Check model selection, full candidate text and the same failure handling as the form. */
 class DuplicateMatchingTest {
     private enum Reply { ALL, NONE, INVALID, TIMEOUT }
     private final JsonMapper mapper = JsonMapper.builder().build();
@@ -98,18 +99,18 @@ class DuplicateMatchingTest {
     }
 
     @Test
-    void unfamiliarCategorySurvivesWithoutLeakingOtherReportersText() {
+    void preservesCategoryAndFullCandidateTextWithoutForwardingIds() {
         var existing = ReportSuggestions.candidate(UUID.randomUUID(), "展陈设备",
                 "悬挂装置失灵，取件码1234，联系小陈", "北侧展厅，工号9876");
         var result = assistant().matchOnly("展示装置不动了", "北侧", existing);
         assertThat(result.matches()).extracting(Match::ticketId).containsExactly(existing.id());
         assertThat(requests).singleElement().satisfies(body -> assertThat(body)
-                .contains("展陈设备", "失灵", "北侧")
-                .doesNotContain("悬挂", "1234", "小陈", "9876", "comparison", existing.id().toString()));
+                .contains("展陈设备 悬挂装置失灵，取件码1234，联系小陈", "北侧展厅，工号9876")
+                .doesNotContain("comparison", existing.id().toString()));
     }
 
     @Test
-    void doesNotChooseBetweenSeveralPlausibleOutletsOrExposeRawDescriptions() {
+    void doesNotChooseBetweenSeveralPlausibleOutletsAndPreservesTheirDescriptions() {
         reply = Reply.NONE;
         var first = candidate("左边开关卡死，接不到水。补充甲", "一楼西门外饮水台左侧");
         var second = candidate("左侧的龙头转不动，无法出水。补充乙", "一楼西门外饮水处");
@@ -119,14 +120,14 @@ class DuplicateMatchingTest {
         assertThat(result.matches()).isEmpty();
         assertThat(requests).anySatisfy(data -> {
             var fields = mapper.readTree(data).at("/candidates/0");
-            assertThat(fields.path("description").asString()).contains("开关", "接不到水").doesNotContain("门");
-            assertThat(fields.path("locationText").asString()).contains("左侧");
-            assertThat(data).doesNotContain("补充甲", "补充乙");
+            assertThat(fields.path("description").asString()).isEqualTo(first.description());
+            assertThat(fields.path("locationText").asString()).isEqualTo(first.locationText());
+            assertThat(mapper.readTree(data).at("/candidates/1/description").asString()).isEqualTo(second.description());
         });
     }
 
     @Test
-    void retainsBothModelSuggestionsForHumanReviewWithoutForwardingPrivateDetails() {
+    void retainsBothModelSuggestionsAndDistinctFixtureNumbersForHumanReview() {
         var other = candidate("路灯不亮。", "西门外路灯杆08号");
         var same = candidate("路灯不亮。值班记录甲，联系人小陈，电话13800001234", "西门外路灯杆07号，工号9876");
         var result = assistant().suggest(new ReportAssistant.Input("夜里这盏路灯不亮。", "西门外路灯杆07号",
@@ -134,6 +135,27 @@ class DuplicateMatchingTest {
         assertThat(result.matchingAvailable()).isTrue();
         assertThat(result.matches()).extracting(Match::ticketId).containsExactly(other.id(), same.id());
         assertThat(requests).hasSize(2).allSatisfy(body -> assertThat(body)
-                .doesNotContain("值班记录甲", "小陈", "13800001234", "9876", same.id().toString(), other.id().toString()));
+                .doesNotContain(same.id().toString(), other.id().toString()));
+        assertThat(requests).filteredOn(body -> mapper.readTree(body).has("candidates")).singleElement().satisfies(body -> {
+            var candidates = mapper.readTree(body).get("candidates");
+            assertThat(candidates.get(0).get("locationText").asString()).isEqualTo("西门外路灯杆08号");
+            assertThat(candidates.get(1).get("description").asString()).isEqualTo(same.description());
+            assertThat(candidates.get(1).get("locationText").asString()).isEqualTo(same.locationText());
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"灯坏了", "灯没坏", "窗户无法关闭", "坐板往上翘",
+            "灯管路灯照明水龙头龙头饮水台饮水处开关洗手池水管管道马桶门锁漏水"})
+    void preservesCandidateSemanticsWithoutVocabularyOrTokenLimits(String description) {
+        var existing = candidate(description, "教学楼305室，一楼东南侧");
+        assertThat(existing.description()).isEqualTo(description);
+        var result = assistant().matchOnly("检查设施", "教学楼305室", existing);
+        assertThat(result.matches()).hasSize(1);
+        assertThat(requests).singleElement().satisfies(body -> {
+            var fields = mapper.readTree(body).at("/candidates/0");
+            assertThat(fields.get("description").asString()).isEqualTo(description);
+            assertThat(fields.get("locationText").asString()).isEqualTo(existing.locationText());
+        });
     }
 }

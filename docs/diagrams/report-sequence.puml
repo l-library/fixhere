@@ -2,7 +2,7 @@
 !theme plain
 skinparam defaultFontName SansSerif
 skinparam shadowing false
-title FixHere — 报修与 AI 降级（目标交互，SRS 0.9）
+title FixHere — 报修与 AI 降级（目标交互，SRS 1.1）
 actor 报修人 as User
 participant React as UI
 participant "Spring MVC / 业务服务" as API
@@ -17,8 +17,8 @@ opt 用户请求 AI 辅助
   User -> UI : 打开助手，在独立输入区选择区域并描述故障
   UI -> API : 助手输入（异步；编辑防护版本仅在前端维护）
   API -> DB : 读取有效选项、背景、有权访问的候选
-  DB --> API : 脱敏所需的业务数据
-  API -> AI : 仅必要的脱敏内容与结构化约束
+  DB --> API : 有效选项、背景、候选完整正式描述和位置
+  API -> AI : 用户输入与选项；候选仅用于查重，不抽词或脱敏
 end
 alt 用户直接提交或 AI 尚未返回
   User -> UI : 提交人工确认的表单
@@ -54,6 +54,8 @@ note over UI,API
   标题与故障描述可由 AI 整理为草稿，正式描述仍为自由文本
   主表单仅一个描述框；采用 AI 后填入整理后的描述并可编辑，内部保留助手原文
   描述无效或缺省时整份草稿不可用，按 AI 降级保留输入
+  不按联系方式、普通故障词或脱敏占位符拒绝草稿
+  用户对自行公开或发送给外部模型的个人信息负责
   表单编辑版本用于防晚到覆盖，不是工单的持久化 version
   候选展示受权限限制；模型结果不自动合并、删单或阻止提交
 end note

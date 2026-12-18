@@ -37,15 +37,15 @@ A 已开放（均相对 `/api/v1`）：`GET /auth/csrf`、`POST /auth/login`、`
 | `GET /tickets/mine`、`GET /tickets/{id}` | 分页列表仅限本人。详情也允许有资格的业务账号和有效历史处理人查看。无权查看时返回 404。 |
 | `GET /tickets/{id}/comments`、`POST /tickets/{id}/comments` | 独立分页读取，按创建时间和 ID 升序。报修人、当前处理人、配对合资格维修人员和区域管理员可写入。仅凭历史关系写入返回 403。 |
 | `PUT /tickets/{id}/follow`、`DELETE /tickets/{id}/follow` | 关注与取消关注均可重复执行，成功返回 204，不改变工单版本。 |
-| `GET /ticket-summaries`、`GET /ticket-summaries/{id}` | 有效账号可读脱敏摘要。列表加 `following=true` 只看本人关注，默认显示全部。 |
+| `GET /ticket-summaries`、`GET /ticket-summaries/{id}` | 有效账号可读公开摘要。列表加 `following=true` 只看本人关注，默认显示全部。 |
 
-列表、详情和摘要补充 `areaName` 和 `categoryName`。详情返回 `canComment`，评论返回 `mine`，摘要返回 `following`。公开投影返回 `title`、`description` 和 `locationText`，使用与既有 AI 输入一致的规则隐去常见联系方式和身份标识，并做 NFKC 归一化；不再返回固定关键词 `safeSummary`。这不意味着自由文本能被完全匿名化，也不放开完整详情、沟通或附件读取。标题限 100 字，位置 300 字，原始描述、正式描述与评论各 5000 字。工单附件的请求、绑定和下载规则见下方“工单契约”及 [附件契约](docs/ac-contract.md#10-附件绑定与受控下载已确认2026-12-16)。报修和评论可先调用 `POST /files` 上传，再在同一账号下分别提交本次的 `attachmentIds`。省略或传空数组即为纯文字。
+列表、详情和摘要补充 `areaName` 和 `categoryName`。详情返回 `canComment`，评论返回 `mine`，摘要返回 `following`。公开投影原样返回已保存的 `title`、`description` 和 `locationText`，不做规则脱敏、正则抽词或 NFKC 归一化。用户对自行写入公开文本的个人信息负责；这不放开人员字段、内部原始描述、完整详情、沟通或附件读取。标题限 100 字，位置 300 字，原始描述、正式描述与评论各 5000 字。工单附件的请求、绑定和下载规则见下方“工单契约”及 [附件契约](docs/ac-contract.md#10-附件绑定与受控下载已确认2026-12-16)。报修和评论可先调用 `POST /files` 上传，再在同一账号下分别提交本次的 `attachmentIds`。省略或传空数组即为纯文字。
 
 ### 查重与提示约定
 
-以下是 [Issue #9](https://github.com/l-library/fixhere/issues/9) 的联调口径，对应 [SRS 0.9](docs/SRS.md) 的 FR-07 至 FR-09。成员 B 已指定同区域未关闭工单。其余实现细节留给团队评审，不改变 SRS 的权限和状态规则。
+以下是 [Issue #9](https://github.com/l-library/fixhere/issues/9) 的联调口径，对应 [SRS 1.1](docs/SRS.md) 的 FR-07 至 FR-09。成员 B 已指定同区域未关闭工单。其余实现细节留给团队评审，不改变 SRS 的权限和状态规则。
 
-1. 仅查询同区域未关闭工单，类别不限。按位置全文相等、位置关键词命中、故障关键词命中依次优先，再按创建时间降序、ID 升序取前 20 条。关键词只用于排序和生成摘要。发给模型的候选仅含类别、受控的故障和位置片段，不发送工单 ID、他人完整原文、评论或附件。当前用户的输入和区域说明也按规则脱敏。
+1. 仅查询同区域未关闭工单，类别不限。非空位置全文相等的优先，再按创建时间降序、ID 升序取前 20 条，不做关键词排序。发给模型的候选含类别、完整正式故障描述和具体位置，不抽词，不发送工单 ID、人员字段、内部原始描述、评论或附件。当前用户输入、区域名称和说明、类别名称也不做规则脱敏或文本归一化。用户对自行提供并发送给外部模型的个人信息负责。候选只进入查重请求，不进入生成自由文本的草稿请求。
 2. 模型逐一比较位置、设施和故障现象，允许推荐多条。`fixhere.ai.complete-decisions` 仅在下述同济网关与 Flash 模型组合下默认开启，可以显式切换。两种协议均使用本次实际发送列表的零基下标，对前端的响应格式相同。
    - 开启时，模型须为每个候选返回一个判定，例如 `{"decisions":[{"candidate":0,"decision":"UNKNOWN"}]}`。`SAME_FIXTURE` 和 `SAME_LOCATION_AND_FAULT` 形成建议，`UNKNOWN` 和 `DIFFERENT` 不形成建议。
    - 关闭时，模型仅列出建议，例如 `{"matches":[{"candidate":0,"reason":"SAME_FIXTURE"}]}`。重复、越界、非法枚举、多余字段或逐项模式漏项均使本次查重不可用。不会重试或自动切换协议。
@@ -76,7 +76,7 @@ A 已开放（均相对 `/api/v1`）：`GET /auth/csrf`、`POST /auth/login`、`
 }
 ```
 
-界面只提供一个故障描述输入框。手工报修将当前输入同时写入 `originalDescription` 与 `description`；采用 AI 后，前者保留该次助手原文，后者默认填入草稿整理后的描述，用户可在唯一描述框继续编辑，编辑不覆盖原文。`draft.description` 为必填非空字符串，最多 5000 字；缺失、空白、超长、含个人信息或已隐去标记的草稿整体视为无效，按 AI 降级处理（对应 [Issue #17](https://github.com/l-library/fixhere/issues/17)）。
+界面只提供一个故障描述输入框。手工报修将当前输入同时写入 `originalDescription` 与 `description`；采用 AI 后，前者保留该次助手原文，后者默认填入草稿整理后的描述，用户可在唯一描述框继续编辑，编辑不覆盖原文。`draft.description` 为必填非空字符串，最多 5000 字；缺失、空白、超长或类型错误的描述使草稿整体无效，按 AI 降级处理；不再因个人信息正则、普通故障词或 `[已隐去]` 等文字拒绝草稿（对应 [Issue #17](https://github.com/l-library/fixhere/issues/17)）。
 
 成功后从 201 响应读取 `id` 和 `status`（初始为 `UNCLAIMED`）。详情使用 `GET /api/v1/tickets/{id}`，评论使用 `GET /api/v1/tickets/{id}/comments?page=0&size=20`。补充说明用 `POST /api/v1/tickets/{id}/comments`，请求体如 `{"content":"靠窗第二盏灯仍在闪烁。"}`。
 
@@ -142,7 +142,7 @@ A/C 的身份、配对范围授权、在办上限、行锁协议及接入路径�
 
 <a id="工单契约srs-03"></a>
 
-## 工单契约（SRS 0.9）
+## 工单契约（SRS 1.1）
 
 以下路径均相对于 `/api/v1`。职责与限制以 [SRS](docs/SRS.md) 为准，B 的报修与下表 C 流转接口均已实现。字段以 OpenAPI 为准。报修、评论和维修结果已按 [ac-contract](docs/ac-contract.md) §10 共用附件绑定与工单范围下载。
 
@@ -152,7 +152,7 @@ A/C 的身份、配对范围授权、在办上限、行锁协议及接入路径�
 - **TicketState**：`id`、`status`、`priority`、`assigneeId`、`pendingRepairResultId`、`version`、`updatedAt`；可空 ID 以 null 表达。
 - **TicketDetail**：包含 SRS 4.1 的工单字段、可空 `firstReminderAt`、报修 `attachmentIds` 和可空 `pendingRepairResult`；另返回 `reporterName`、`assigneeName`、`areaName`、`categoryName`。当前结果包含 `id/ticketId/submittedById/submittedByName/description/createdAt/attachmentIds`；历史结果、事件和评论独立分页。
 - **TicketListItem**：`id/title/areaId/categoryId/status/priority/assigneeId/version/createdAt/updatedAt/firstReminderAt` 及 `areaName/categoryName`，用于已有完整业务访问权限的列表；`firstReminderAt` 语义与详情相同。
-- **TicketSummary**：`id/areaId/categoryId/status/priority/createdAt/updatedAt` 及 `title/description/locationText`、`areaName/categoryName`、`following`。三个公开文本字段须经规则脱敏；不返回报修人/处理人 ID 或显示名、原始描述、沟通、附件 ID 和内部事件。有效账号均可读该公开投影；完整详情、评论、事件及附件继续验证原有业务权限，关注不扩大权限。
+- **TicketSummary**：`id/areaId/categoryId/status/priority/createdAt/updatedAt` 及 `title/description/locationText`、`areaName/categoryName`、`following`。三个公开文本字段原样返回，不做规则脱敏；不返回报修人/处理人 ID 或显示名等人员字段、原始描述、沟通、附件 ID 和内部事件。有效账号均可读该公开投影；完整详情、评论、事件及附件继续验证原有业务权限，关注不扩大权限。
 - **RepairResult** 和 **TicketEvent** 的字段见 SRS 4.2，另返回各自身份显示名：`RepairResult.submittedByName`、`TicketEvent.actorName/previousAssigneeName/assigneeName`。评论返回 `id/ticketId/authorId/authorName/content/createdAt/attachmentIds/mine`。显示名取账号当前 `display_name`，缺失账号回退为“未知用户”；仅满足完整业务访问权限的用户可读取这些记录。
 
 维修页面入口为 `/maintenance/pool`、`/maintenance/assigned`、`/maintenance/managed`、`/maintenance/tickets/{id}`；报修人可从本人详情进入验收。`GET /tickets/assignee-options?areaId=...&categoryId=...&page=0&size=20` 返回本区域管理员可选的分页 `id/displayName`，候选不保证有剩余名额，写入时重新校验。
@@ -179,9 +179,9 @@ A/C 的身份、配对范围授权、在办上限、行锁协议及接入路径�
 | GET `/tickets/{id}/comments` | B | 完整业务访问权限；分页 | 200 分页 Comment |
 | POST `/tickets/{id}/comments` | B | `content`，可选 `attachmentIds`；验证评论资格 | 201 Comment |
 | GET `/tickets/{id}/attachments/{fileId}` | C | 完整业务访问权限；文件须绑定到该工单下的任一对象 | 200 图片字节，媒体类型按存储元信息，`Content-Disposition` 使用原始文件名 |
-| PUT / DELETE `/tickets/{id}/follow` | B | 当前账号关注/取消关注，可访问脱敏摘要即可 | 204，无响应体 |
-| GET `/ticket-summaries` | B | 脱敏列表；列表参数 | 200 分页 TicketSummary |
-| GET `/ticket-summaries/{id}` | B | 脱敏详情 | 200 TicketSummary |
+| PUT / DELETE `/tickets/{id}/follow` | B | 当前账号关注/取消关注，可访问公开摘要即可 | 204，无响应体 |
+| GET `/ticket-summaries` | B | 公开摘要列表；列表参数 | 200 分页 TicketSummary |
+| GET `/ticket-summaries/{id}` | B | 公开摘要详情 | 200 TicketSummary |
 | GET `/reminders` | C | 当前账号可见的到期提醒；分页参数 | 200 分页 Reminder |
 
 `decision` 仅为 ACCEPT / REJECT。指派、转派和退回原因必填；管理员验收通过依据必填；优先级调整原因可空。所有写接口仍要求 Session 与 CSRF。关注不授予完整详情或验收权限；不提供通用修改状态或已提交报修字段的 PATCH 接口。

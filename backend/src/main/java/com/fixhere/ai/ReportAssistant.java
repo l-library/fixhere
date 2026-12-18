@@ -10,7 +10,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.net.http.HttpTimeoutException;
-import java.text.Normalizer;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -24,7 +23,6 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
-import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import javax.net.ssl.SSLException;
 import org.slf4j.Logger;
@@ -125,10 +123,10 @@ public class ReportAssistant {
         if (!settings.configured()) return UNAVAILABLE;
         long deadline = System.nanoTime() + settings.timeout().toNanos();
         var report = summary(input.description(), input.locationText());
-        var background = redact(input.areaBackground());
+        var background = input.areaBackground() == null ? "" : input.areaBackground();
         // Keep other people's text out of the request that can generate free-form output.
-        var draft = request(DRAFT, Map.of("report", report, "area", redact(input.areaName()),
-                "background", background, "categories", input.categories().stream().map(c -> redact(c.name())).toList()),
+        var draft = request(DRAFT, Map.of("report", report, "area", input.areaName(),
+                "background", background, "categories", input.categories().stream().map(Option::name).toList()),
                 deadline, node -> parseDraft(node, input.categories(), background, report))
                 .exceptionally(failure -> {
                     LOG.warn("Report AI draft failed: {}", failureCode(failure));
@@ -149,27 +147,22 @@ public class ReportAssistant {
     }
 
     private Matching match(Map<String, String> report, List<Candidate> candidates, long deadline) {
-        var sent = IntStream.range(0, candidates.size()).filter(i -> {
-            var c = candidates.get(i);
-            return !sensitive(c.description()) && !sensitive(c.locationText());
-        }).boxed().toList();
-        var safe = sent.stream().map(candidates::get).toList();
-        // No candidates is a completed search. Withheld candidates alone are not a negative result.
-        if (safe.isEmpty()) return unavailable("FILTER", sent, candidates.isEmpty() ? null : "WITHHELD");
+        var sent = IntStream.range(0, candidates.size()).boxed().toList();
+        if (candidates.isEmpty()) return unavailable("COMPLETE", sent, null);
         long started = System.nanoTime();
         var data = new LinkedHashMap<String, Object>();
         data.put("report", report);
-        data.put("candidates", IntStream.range(0, safe.size()).mapToObj(i -> {
-            Candidate candidate = safe.get(i);
+        data.put("candidates", IntStream.range(0, candidates.size()).mapToObj(i -> {
+            Candidate candidate = candidates.get(i);
             var fields = new LinkedHashMap<String, Object>();
             if (completeDecisions) fields.put("candidate", i);
             fields.putAll(summary(candidate.description(), candidate.locationText()));
             return fields;
         }).toList());
         return request(completeDecisions ? COMPLETE_MATCH : MATCH, data, deadline, node -> {
-                    var answer = MatchAnswer.read(node, safe.size(), completeDecisions);
+                    var answer = MatchAnswer.read(node, candidates.size(), completeDecisions);
                     var trace = new MatchTrace("COMPLETE", sent, answer.selections(), answer.decisions());
-                    return new Matching(mapSelections(answer, safe), null, trace);
+                    return new Matching(mapSelections(answer, candidates), null, trace);
                 })
                 .exceptionally(failure -> {
                     String code = failureCode(failure);
@@ -350,13 +343,13 @@ public class ReportAssistant {
         String title = text(draft.path("title"), 100);
         String description = text(draft.path("description"), 5000);
         String location = text(draft.path("locationText"), 300);
-        require(!title.isBlank() && !sensitive(title) && !title.contains("[已隐去]"));
-        require(!description.isBlank() && !sensitive(description) && !description.contains("[已隐去]"));
+        require(!title.isBlank());
+        require(!description.isBlank());
         return new Suggestion(true, new Draft(title, id, quoted(location, report) ? location : "", description), hint, List.of(), false);
     }
 
     private static boolean quoted(String fragment, Map<String, String> report) {
-        return !fragment.contains("[已隐去]") && report.values().stream().anyMatch(value -> value.contains(fragment));
+        return report.values().stream().anyMatch(value -> value.contains(fragment));
     }
 
     // Only map validated selections. The reporter decides whether a suggestion is the same incident.
@@ -393,30 +386,8 @@ public class ReportAssistant {
     private static Map<String, String> summary(String description, String location) {
         // The serialized JSON is prompt text. Map.of does not guarantee a stable iteration order across JVMs.
         var fields = new LinkedHashMap<String, String>();
-        fields.put("description", redact(description));
-        fields.put("locationText", redact(location));
+        fields.put("description", description == null ? "" : description);
+        fields.put("locationText", location == null ? "" : location);
         return fields;
-    }
-
-    private static final Pattern INVISIBLE = Pattern.compile("\\p{Cf}");
-    private static final Pattern PERSONAL = Pattern.compile(
-            "(?i)(?:联系|致电|拨打|找(?!不|到|出)|电话|手机|邮箱|学号|工号|姓名|名字|我叫|我是|微信|身份证|"
-            + "报修人|负责人|值班人|值班员|账号|学生证|QQ|wechat|wx|(?:staff|student|employee)[ _-]?id|"
-            + "\\b(?:contact|name|phone|mobile|e-?mail)\\b)[^，,。;；\\n]*"
-            + "|[\\p{IsHan}]{1,3}\\s*(?:老师|先生|女士|同学|师傅|主任|教授|小姐)"
-            + "|https?://\\S+|(?<![a-z0-9._%+-])[a-z0-9._%+-]*@[a-z0-9._-]+"
-            + "|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}|(?:\\+?\\d[ .()_-]*){6,}+[xX]?");
-
-    private static String normalize(String value) {
-        return value == null ? "" : INVISIBLE.matcher(Normalizer.normalize(value, Normalizer.Form.NFKC)).replaceAll("");
-    }
-
-    private static boolean sensitive(String value) {
-        return PERSONAL.matcher(normalize(value)).find();
-    }
-
-    /** Mask common contact and identifier forms before extracting features or constructing a model request. */
-    public static String redact(String value) {
-        return PERSONAL.matcher(normalize(value)).replaceAll("[已隐去]").strip();
     }
 }

@@ -425,7 +425,7 @@ describe('校园设施报修', () => {
     expect(follow).toHaveBeenCalledExactlyOnceWith('second', true);
   });
 
-  it.each([undefined, {}, '', '   ', '已[已隐去]', '长'.repeat(5001)])(
+  it.each([undefined, {}, '', '   ', '长'.repeat(5001)])(
     'keeps valid matches and rejects an invalid draft description (%#)', async description => {
       vi.spyOn(reports, 'assist').mockResolvedValue({
         ...suggestion, draft: { ...suggestion.draft, description }, locationHint: {},
@@ -436,6 +436,19 @@ describe('校园设施报修', () => {
       expect(screen.queryByText('采用草稿')).not.toBeInTheDocument();
       expect(screen.getByLabelText('故障描述')).toHaveValue(ticket.originalDescription);
     });
+
+  it('allows adopting draft text without contact-word or placeholder filtering', async () => {
+    const title = '电话线路断了[已隐去]';
+    const description = '手机充电插座松动，联系人张三，１３８００００１２３４，[已隐去]';
+    vi.spyOn(reports, 'assist').mockResolvedValue({
+      ...suggestion, draft: { ...suggestion.draft!, title, description },
+    });
+    const user = await fill();
+    await startAssist(user);
+    await user.click(await screen.findByText('采用草稿'));
+    expect(screen.getByLabelText('工单标题')).toHaveValue(title);
+    expect(screen.getByLabelText('故障描述')).toHaveValue(description);
+  });
 
   it('preserves the manual form through unavailable assistance and failed submission', async () => {
     vi.spyOn(reports, 'assist').mockResolvedValue({ ...suggestion, available: false });
