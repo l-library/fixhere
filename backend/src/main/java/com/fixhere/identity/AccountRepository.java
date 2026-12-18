@@ -17,6 +17,10 @@ public interface AccountRepository extends JpaRepository<Account, UUID> {
 
     boolean existsByIdAndEnabledTrue(UUID id);
 
+    /** Current credential version of an enabled account; empty when disabled or missing. */
+    @Query("select a.credentialsVersion from Account a where a.id = :id and a.enabled = true")
+    java.util.Optional<Long> currentCredentialsVersion(@Param("id") UUID id);
+
     // Scalar queries bypass the persistence context, including cached role collections.
     @Query("select r from Account a join a.roles r where a.id = :id")
     java.util.Set<Role> findCurrentRoles(@Param("id") UUID id);

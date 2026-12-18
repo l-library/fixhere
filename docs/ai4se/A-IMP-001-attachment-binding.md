@@ -23,4 +23,4 @@
 - 测试：[FileStorageServiceTest](../../backend/src/test/java/com/fixhere/files/FileStorageServiceTest.java)（非上传者 403、已绑定 400、去重、合计超限、升序加锁、未绑定不可读）；[FileBindingIT](../../backend/src/test/java/com/fixhere/files/FileBindingIT.java)（真实 PostgreSQL：事务要求、提交后可见、失败回滚、行锁持有至提交、并发绑定仅一次成功）。
 - 实际执行：`./mvnw -B -q compile`、`./mvnw -B -q test-compile`、`./mvnw -B -q test` 通过；`FileStorageServiceTest` 12 项，全部单元测试 78 项无失败。评审修复后本机单元测试同样全通过。
 - CI（GitHub Actions，`./mvnw verify` 含 Testcontainers）：Backend / Frontend / Compose browser smoke 三项检查在修复 fixture 外键后全部通过，`FileBindingIT` 已在真实 PostgreSQL 上执行。B/C 的场景接入与跨模块并发验收待其模块完成后进行。
-- 待团队确认后再实现（SRS §9）：账号改密/重置与初始密码交付、文件累计配额、未绑定文件清理与保留、地图上传专属限制、40 MP 像素上限定稿。本轮不猜测阈值、不改 SRS 版本。
+- 账号改密/重置、文件累计配额、未绑定文件清理与保留、地图上传专属限制与 40 MP 像素上限定稿，已由团队在 [Issue #16](https://github.com/l-library/fixhere/issues/16) 授权 A 定值并写入 SRS 1.0，实现与验证见 [A-IMP-002](A-IMP-002-password-and-file-lifecycle.md) 与 [A-TST-002](A-TST-002-password-and-file-lifecycle.md)；本记录结论不变。

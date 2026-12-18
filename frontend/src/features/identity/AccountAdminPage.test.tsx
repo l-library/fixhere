@@ -5,6 +5,7 @@ import { identityApi, type AccountSummary } from './api';
 import * as locations from '../locations/api';
 
 vi.mock('../reporting/ReportHeader', () => ({ ReportHeader: () => null }));
+vi.mock('./AuthContext', () => ({ useAuth: () => ({ me: { id: 'admin' } }) }));
 
 const account: AccountSummary = {
   id: 'existing', username: 'existing', displayName: '张师傅', enabled: true,
@@ -26,6 +27,31 @@ async function select(name: string, option: string) {
 }
 
 describe('账号管理', () => {
+  it('hides password reset on the current admin but keeps it for other accounts', async () => {
+    vi.spyOn(identityApi, 'listAccounts').mockResolvedValue([
+      { ...account, id: 'admin', username: 'self' }, account,
+    ]);
+    render(<AccountAdminPage />);
+
+    const ownRow = (await screen.findByText('self')).closest('tr')!;
+    const otherRow = screen.getByText('existing').closest('tr')!;
+    expect(within(ownRow).queryByRole('button', { name: '重置密码' })).not.toBeInTheDocument();
+    expect(within(otherRow).getByRole('button', { name: '重置密码' })).toBeVisible();
+  });
+
+  it('resets another account and shows a success notice', async () => {
+    const reset = vi.spyOn(identityApi, 'resetPassword').mockResolvedValue();
+    render(<AccountAdminPage />);
+    fireEvent.click(await screen.findByRole('button', { name: '重置密码' }));
+    const form = screen.getByRole('form', { name: '重置账号密码' });
+    fireEvent.change(within(form).getByLabelText('新密码'), { target: { value: 'new-password' } });
+    fireEvent.submit(form);
+
+    await waitFor(() => expect(reset).toHaveBeenCalledExactlyOnceWith('existing', 'new-password'));
+    expect(await screen.findByText('账号 existing 的密码已重置，该账号所有登录已失效')).toBeVisible();
+    expect(within(form).getByLabelText('新密码')).toHaveValue('');
+  });
+
   it('shows scopes only for relevant duties and clears revoked duties before submission', async () => {
     const create = vi.spyOn(identityApi, 'createAccount').mockResolvedValue(account);
     render(<AccountAdminPage />);

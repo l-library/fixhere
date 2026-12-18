@@ -20,6 +20,6 @@
 
 - 迁移与实体：[V4__identity_locations_files.sql](../../backend/src/main/resources/db/migration/V4__identity_locations_files.sql)、`identity/`、`locations/`、`files/` 包。A 最初占用 V3，与 B 的 `V3__ticket_comments_and_follows.sql` 编号冲突，合并时改为 V4（在其他模块已使用 V3 后协调编号）。
 - 接口与锁：[AuthController](../../backend/src/main/java/com/fixhere/identity/AuthController.java)、[IdentityService](../../backend/src/main/java/com/fixhere/identity/IdentityService.java)、[FileStorageService](../../backend/src/main/java/com/fixhere/files/FileStorageService.java)。
-- 实际执行：身份/位置部分 `./mvnw test` 曾通过 45 项；合并 B 后为 66 项；截至附件实现本轮全部单元测试 77 项无失败（含文件绑定新增用例）。前端 `npm run build`、`npm test` 通过（随 B/C 合并增长）。
-- 未执行：PostgreSQL 集成测试（本机 Docker 不可用），含 [A-IMP-001](A-IMP-001-attachment-binding.md) 的 `FileBindingIT`、完整 Compose 与端到端联调；JPA `validate` 与 V4 迁移在真实数据库上的验证仍待补。
-- 附件绑定与内部读取的后续实现与取舍见 [A-IMP-001](A-IMP-001-attachment-binding.md)；账号改密、文件配额/清理与像素上限仍按 SRS §9 待团队确认，不变动本记录结论。
+- 实际执行：身份/位置部分 `./mvnw test` 曾通过 45 项；合并 B 后为 66 项；截至附件实现本轮全部单元/MVC 测试 78 项无失败（含文件绑定新增用例）。前端 `npm run build`、`npm test` 通过（随 B/C 合并增长）。
+- 集成验证：本机无 Docker，IT 由 CI 验证；GitHub Actions 上 `./mvnw verify` 含 Testcontainers 真实 PostgreSQL 全绿，Backend / Frontend / Compose browser smoke 三项检查均 `success`。V4 迁移与 JPA `validate` 已在 CI 真实库通过；隔离升级路径与人工业务验收的状态见 [A-DEL-001](A-DEL-001-identity-delivery.md) 与 README。
+- 附件绑定与内部读取的实现取舍见 [A-IMP-001](A-IMP-001-attachment-binding.md)，并发缺陷根因与回归测试见 [A-TST-001](A-TST-001-attachment-verification.md)，交付范围与验收状态见 [A-DEL-001](A-DEL-001-identity-delivery.md)；账号改密与文件生命周期的定值依据见 [A-REQ-001](A-REQ-001-password-and-file-lifecycle-proposal.md)，已写入 SRS 1.0，不变动本记录结论。

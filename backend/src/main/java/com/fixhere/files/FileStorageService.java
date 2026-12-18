@@ -35,8 +35,11 @@ public class FileStorageService {
     static final long MAX_SINGLE_BYTES = 50L * 1024 * 1024;
     static final long MAX_BATCH_BYTES = 100L * 1024 * 1024;
     static final int MAX_FILES_PER_BATCH = 5;
-    // Conservative decoding guard; SRS leaves the exact threshold to the file module.
     static final long MAX_PIXELS = 40_000_000L;
+    // SRS 1.0: per-account unbound-file quota and a 7-day retention window.
+    static final long MAX_UNBOUND_BYTES = 200L * 1024 * 1024;
+    static final int MAX_UNBOUND_FILES = 20;
+    static final java.time.Duration UNBOUND_RETENTION = java.time.Duration.ofDays(7);
 
     private final StoredFileRepository files;
     private final IdentityService identity;
@@ -63,22 +66,40 @@ public class FileStorageService {
         long total = uploads.stream().mapToLong(MultipartFile::getSize).sum();
         if (total > MAX_BATCH_BYTES) throw invalid("Combined image size must not exceed 100 MiB.");
 
+        // Validate every image before touching storage or quota rows, so damaged content
+        // fails without any repository interaction (and without writing partial bytes).
+        List<String> mediaTypes = new ArrayList<>(uploads.size());
+        for (MultipartFile upload : uploads) {
+            if (upload.isEmpty() || upload.getSize() <= 0 || upload.getSize() > MAX_SINGLE_BYTES) {
+                throw invalid("Each image must be non-empty and at most 50 MiB.");
+            }
+            mediaTypes.add(detectMediaType(upload));
+            verifyImage(upload);
+        }
+
+        // Expire this uploader's stale unbound files first, then check the remaining quota.
+        cleanupExpiredForUploader(uploaderId);
+        long existingBytes = files.sumUnboundBytes(uploaderId);
+        long existingCount = files.countUnbound(uploaderId);
+        if (existingCount + uploads.size() > MAX_UNBOUND_FILES) {
+            throw invalid("Too many unbound files; bind or wait for cleanup before uploading more.");
+        }
+        if (existingBytes + total > MAX_UNBOUND_BYTES) {
+            throw invalid("Unbound file quota of 200 MiB exceeded; bind or wait for cleanup.");
+        }
+
         List<FileView> result = new ArrayList<>(uploads.size());
         try {
             Files.createDirectories(directory);
-            for (MultipartFile upload : uploads) {
-                if (upload.isEmpty() || upload.getSize() <= 0 || upload.getSize() > MAX_SINGLE_BYTES) {
-                    throw invalid("Each image must be non-empty and at most 50 MiB.");
-                }
-                String mediaType = detectMediaType(upload);
-                verifyImage(upload);
-                String storageKey = UUID.randomUUID() + extension(mediaType);
+            for (int i = 0; i < uploads.size(); i++) {
+                MultipartFile upload = uploads.get(i);
+                String storageKey = UUID.randomUUID() + extension(mediaTypes.get(i));
                 try (InputStream input = upload.getInputStream()) {
                     Files.copy(input, directory.resolve(storageKey));
                 }
 
                 StoredFile file = files.save(new StoredFile(UUID.randomUUID(), storageKey,
-                        safeOriginalName(upload.getOriginalFilename()), mediaType, upload.getSize(),
+                        safeOriginalName(upload.getOriginalFilename()), mediaTypes.get(i), upload.getSize(),
                         uploaderId, Instant.now()));
                 result.add(toView(file));
             }
@@ -104,6 +125,58 @@ public class FileStorageService {
 
     public Path resolve(StoredFile file) {
         return directory.resolve(file.getStorageKey()).normalize();
+    }
+
+    /**
+     * Admin-triggered cleanup of all expired unbound files. Locks the admin row first
+     * (account-before-file order), then locks file rows in a deterministic order.
+     */
+    @Transactional
+    public int cleanupExpired() {
+        UUID adminId = identity.requireCurrentAccountId();
+        identity.lockAccountsForUpdate(List.of(adminId));
+        if (!identity.currentHasRole(Role.SYSTEM_ADMIN)) {
+            throw new ApiProblemException(HttpStatus.FORBIDDEN, "ACCESS_DENIED",
+                    "System administrator duty required.");
+        }
+        Instant cutoff = Instant.now().minus(UNBOUND_RETENTION);
+        return deleteExpired(files.findExpiredUnboundIds(cutoff), cutoff);
+    }
+
+    private void cleanupExpiredForUploader(UUID uploaderId) {
+        Instant cutoff = Instant.now().minus(UNBOUND_RETENTION);
+        deleteExpired(files.findExpiredUnboundIdsByUploader(uploaderId, cutoff), cutoff);
+    }
+
+    /** Lock, re-check bound state after the lock, then delete; bytes removed only after commit. */
+    private int deleteExpired(List<UUID> ids, Instant cutoff) {
+        if (ids.isEmpty()) return 0;
+        List<String> storageKeys = new ArrayList<>();
+        // Match bindFiles' UUID order, regardless of candidate creation times.
+        for (UUID id : ids.stream().sorted(Comparator.comparing(UUID::toString)).toList()) {
+            StoredFile file = files.lockOne(id).orElse(null);
+            if (file == null || file.isBound() || !file.getCreatedAt().isBefore(cutoff)) continue;
+            files.delete(file);
+            storageKeys.add(file.getStorageKey());
+        }
+        if (!storageKeys.isEmpty()
+                && org.springframework.transaction.support.TransactionSynchronizationManager
+                        .isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager
+                    .registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            for (String key : storageKeys) {
+                                try {
+                                    Files.deleteIfExists(directory.resolve(key).normalize());
+                                } catch (IOException ignored) {
+                                    // Metadata is already gone; an orphaned byte file is harmless.
+                                }
+                            }
+                        }
+                    });
+        }
+        return storageKeys.size();
     }
 
     /**

@@ -36,6 +36,12 @@ public class FileController {
         return service.upload(files);
     }
 
+    /** System admin removes expired unbound files; returns the number of files removed. */
+    @PostMapping("/cleanup")
+    public int cleanup() {
+        return service.cleanupExpired();
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<byte[]> download(@PathVariable UUID id) throws IOException {
         StoredFile file = service.requireDownloadable(id, identity.requireCurrentAccountId());

@@ -17,7 +17,9 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.DelegatingPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.crypto.password.Pbkdf2PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
@@ -36,7 +38,12 @@ class SecurityConfig {
 
     @Bean
     PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
+        // PBKDF2 supports the 8–64 character policy even above BCrypt's 72 UTF-8 byte limit.
+        var encoder = new DelegatingPasswordEncoder("pbkdf2@SpringSecurity_v5_8", Map.of(
+                "pbkdf2@SpringSecurity_v5_8", Pbkdf2PasswordEncoder.defaultsForSpringSecurity_v5_8()));
+        // Existing accounts store unprefixed BCrypt hashes; keep their passwords usable.
+        encoder.setDefaultPasswordEncoderForMatches(new BCryptPasswordEncoder());
+        return encoder;
     }
 
     @Bean
@@ -44,7 +51,8 @@ class SecurityConfig {
         return username -> accounts.findByUsername(username)
                 .filter(Account::isEnabled)
                 .map(account -> new AccountPrincipal(account.getId(), account.getUsername(),
-                        account.getPasswordHash(), account.getRoles().stream()
+                        account.getPasswordHash(), account.getCredentialsVersion(),
+                        account.getRoles().stream()
                                 .map(role -> (org.springframework.security.core.GrantedAuthority)
                                         new org.springframework.security.core.authority.SimpleGrantedAuthority(
                                                 "ROLE_" + role.name()))
@@ -93,8 +101,11 @@ class SecurityConfig {
                             var current = authentication.get();
                             if (!current.isAuthenticated()
                                     || !(current.getPrincipal() instanceof AccountPrincipal principal)
-                                    || !accounts.existsByIdAndEnabledTrue(principal.getAccountId())) {
-                                throw new InsufficientAuthenticationException("An enabled account is required.");
+                                    || !accounts.currentCredentialsVersion(principal.getAccountId())
+                                            .filter(version -> version == principal.getCredentialsVersion())
+                                            .isPresent()) {
+                                throw new InsufficientAuthenticationException(
+                                        "An enabled account with current credentials is required.");
                             }
                             return new AuthorizationDecision(true);
                         })

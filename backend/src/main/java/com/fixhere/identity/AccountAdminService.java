@@ -69,6 +69,42 @@ public class AccountAdminService {
         return toSummary(account);
     }
 
+    /** Self-service password change: requires the current password; invalidates all sessions. */
+    @Transactional
+    public void changeOwnPassword(String currentPassword, String newPassword) {
+        UUID actorId = identity.requireCurrentAccountId();
+        identity.lockAccountsForUpdate(java.util.List.of(actorId));
+        Account account = findAccount(actorId);
+        if (currentPassword == null || !encoder.matches(currentPassword, account.getPasswordHash())) {
+            throw invalid("The current password is incorrect.");
+        }
+        validateNewPassword(newPassword, account);
+        account.changePassword(encoder.encode(newPassword));
+    }
+
+    /** Admin reset of another account's password; does not require the target's current password. */
+    @Transactional
+    public void resetPassword(UUID accountId, String newPassword) {
+        UUID adminId = identity.requireCurrentAccountId();
+        identity.lockAccountsForUpdate(java.util.List.of(adminId, accountId));
+        requireAdmin();
+        if (adminId.equals(accountId)) {
+            throw invalid("Use self-service password change to change your own password.");
+        }
+        Account account = findAccount(accountId);
+        validateNewPassword(newPassword, account);
+        account.changePassword(encoder.encode(newPassword));
+    }
+
+    private void validateNewPassword(String newPassword, Account account) {
+        if (newPassword == null || newPassword.length() < 8 || newPassword.length() > 64) {
+            throw invalid("Password must be 8 to 64 characters.");
+        }
+        if (encoder.matches(newPassword, account.getPasswordHash())) {
+            throw invalid("The new password must differ from the current one.");
+        }
+    }
+
     @Transactional
     public AccountSummary setEnabled(UUID accountId, boolean enabled) {
         UUID adminId = identity.requireCurrentAccountId();

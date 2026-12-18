@@ -34,19 +34,22 @@ public class AuthController {
     private final SessionAuthenticationStrategy sessionStrategy;
     private final IdentityService identity;
     private final AccountRepository accounts;
+    private final AccountAdminService accountAdmin;
 
     public AuthController(AuthenticationManager authenticationManager,
                           SecurityContextRepository contextRepository,
                           CsrfTokenRepository csrfRepository,
                           SessionAuthenticationStrategy sessionStrategy,
                           IdentityService identity,
-                          AccountRepository accounts) {
+                          AccountRepository accounts,
+                          AccountAdminService accountAdmin) {
         this.authenticationManager = authenticationManager;
         this.contextRepository = contextRepository;
         this.csrfRepository = csrfRepository;
         this.sessionStrategy = sessionStrategy;
         this.identity = identity;
         this.accounts = accounts;
+        this.accountAdmin = accountAdmin;
     }
 
     /** Obtain CSRF token before login; fetch a fresh one after login/logout. */
@@ -78,6 +81,13 @@ public class AuthController {
         return ResponseEntity.noContent().build();
     }
 
+    /** Self-service password change; the incremented credential version invalidates every session. */
+    @PostMapping("/change-password")
+    public ResponseEntity<Void> changePassword(@Valid @RequestBody PasswordChangeRequest request) {
+        accountAdmin.changeOwnPassword(request.currentPassword(), request.newPassword());
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/me")
     public MeResponse me() {
         UUID accountId = identity.requireCurrentAccountId();
@@ -90,6 +100,8 @@ public class AuthController {
     }
 
     public record LoginRequest(@NotBlank String username, @NotBlank String password) {}
+
+    public record PasswordChangeRequest(@NotBlank String currentPassword, @NotBlank String newPassword) {}
 
     public record MeResponse(UUID id, String username, String displayName,
                              Set<Role> roles,
