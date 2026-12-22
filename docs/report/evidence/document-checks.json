@@ -1,0 +1,15 @@
+{
+  "baseline": "6344160f8336db56978442a62757fda6e1559fb9",
+  "pdfPages": 24,
+  "expectedPageHeadingsMatched": 24,
+  "missingImages": 0,
+  "pageOverflowCount": 0,
+  "diagramsValidated": 5,
+  "commitExportsVerified": 6,
+  "markdownLinksValid": true,
+  "prosePlaceholderScanPassed": true,
+  "externalAiCalls": 0,
+  "reportSha256": "9d989fc6832aceeb8d655b2e39d31567f5ff6e6d388e376b87f2cceab515674b",
+  "pdfSha256": "983f143f8ddb3d636a5bf11f10a8fbff333289d9033e5b173ef3efe3a144c1a1",
+  "noMachineSpecificPdfLinks": true
+}

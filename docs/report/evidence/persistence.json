@@ -1,0 +1,9 @@
+{
+  "baseline": "6344160f8336db56978442a62757fda6e1559fb9",
+  "checkedAt": "2026-12-22T09:38:17.574Z",
+  "operation": "Restart backend and frontend, wait for health, sign in again, compare area responses, current map metadata and uploaded image SHA-256.",
+  "areaResponseUnchanged": true,
+  "mapMetadataUnchanged": true,
+  "imageContentUnchanged": true,
+  "imageSha256": "97af92f2e43a7d973b9a321754396026bc4acff8b065b7f13d16d154ac1e9c7a"
+}

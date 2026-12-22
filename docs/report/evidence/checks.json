@@ -1,0 +1,257 @@
+{
+  "unitMvc": {
+    "totals": {
+      "tests": 164,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "suites": [
+      {
+        "suite": "com.fixhere.ai.MatchAnswerTest",
+        "tests": 21,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "com.fixhere.ai.ReportAssistantTest",
+        "tests": 54,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "com.fixhere.ai.ReportDeadlineTest",
+        "tests": 3,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "com.fixhere.config.AiPropertiesTest",
+        "tests": 4,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "com.fixhere.config.PasswordEncoderTest",
+        "tests": 5,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "com.fixhere.files.FileStorageServiceTest",
+        "tests": 15,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "com.fixhere.identity.AccountPasswordTest",
+        "tests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "com.fixhere.identity.AuthControllerTest",
+        "tests": 3,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "com.fixhere.identity.IdentityServiceTest",
+        "tests": 3,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "com.fixhere.locations.LocationControllerTest",
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "com.fixhere.system.SystemControllerTest",
+        "tests": 4,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "com.fixhere.tickets.DuplicateMatchingTest",
+        "tests": 12,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "com.fixhere.tickets.TicketTest",
+        "tests": 7,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "com.fixhere.tickets.TicketWorkflowTest",
+        "tests": 26,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    ]
+  },
+  "postgresIntegration": {
+    "totals": {
+      "tests": 121,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "suites": [
+      {
+        "suite": "com.fixhere.FoundationIT",
+        "tests": 5,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "com.fixhere.files.FileBindingIT",
+        "tests": 7,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "com.fixhere.identity.IdentityConcurrencyIT",
+        "tests": 5,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "com.fixhere.tickets.IdentityReportingIT",
+        "tests": 15,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "com.fixhere.tickets.MaintenanceIT",
+        "tests": 31,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "com.fixhere.tickets.ReminderIT",
+        "tests": 9,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "com.fixhere.tickets.ReportFlowIT",
+        "tests": 21,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "com.fixhere.tickets.TicketPersistenceIT",
+        "tests": 28,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    ]
+  },
+  "browser": {
+    "stats": {
+      "startTime": "2026-12-22T09:31:24.517Z",
+      "duration": 16082.340999999999,
+      "expected": 7,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "tests": [
+      {
+        "file": "admin.spec.ts",
+        "tests": [
+          {
+            "title": "system admins can navigate, maintain backgrounds, replace duties and configure the active limit",
+            "ok": true
+          }
+        ]
+      },
+      {
+        "file": "foundation.spec.ts",
+        "tests": [
+          {
+            "title": "home page offers a clear starting point and the backend contract is reachable",
+            "ok": true
+          },
+          {
+            "title": "small screens have no horizontal overflow",
+            "ok": true
+          }
+        ]
+      },
+      {
+        "file": "identity-reporting.spec.ts",
+        "tests": [
+          {
+            "title": "real login, reporting and disabled-session protection work across A and B",
+            "ok": true
+          }
+        ]
+      },
+      {
+        "file": "maintenance.spec.ts",
+        "tests": [
+          {
+            "title": "real A/B/C repair with result images closes after rejection and reassignment without AI",
+            "ok": true
+          }
+        ]
+      },
+      {
+        "file": "reporting.spec.ts",
+        "tests": [
+          {
+            "title": "a reporter reviews AI suggestions, submits and tracks a repair request",
+            "ok": true
+          },
+          {
+            "title": "a reporter previews, retries and downloads ticket and comment photos on mobile",
+            "ok": true
+          }
+        ]
+      }
+    ]
+  },
+  "frontend": {
+    "filesPassed": 14,
+    "testsPassed": 128,
+    "testsFailed": 0,
+    "build": "passed",
+    "buildWarning": "One minified chunk exceeds 500 kB."
+  },
+  "baseline": "6344160f8336db56978442a62757fda6e1559fb9",
+  "checkedAt": "2026-12-22T17:39:39.356155+08:00",
+  "environment": {
+    "java": "21",
+    "node": "26.15.0",
+    "postgresql": "17.12",
+    "composeProject": "fixhere-report-6344160",
+    "externalAiCalls": 0
+  }
+}

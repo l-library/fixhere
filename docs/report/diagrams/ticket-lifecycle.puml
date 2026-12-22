@@ -1,0 +1,29 @@
+@startuml
+!theme plain
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 17
+skinparam shadowing false
+skinparam stateBackgroundColor #EDF2FF
+state "Unclaimed\nUNCLAIMED" as U
+state "In progress\nIN_PROGRESS" as I
+state "Pending acceptance\nPENDING_ACCEPTANCE" as P
+state "Closed\nCLOSED" as C
+[*] --> U : enabled account submits
+U --> I : eligible technician claims\nor area manager assigns
+I --> I : area manager reassigns\nreason required
+I --> P : current eligible assignee\nsubmits a new repair result
+P --> I : reporter / area manager rejects\nreason required; keep assignee and results
+P --> C : reporter / area manager accepts\nmanager provides basis
+C --> [*]
+note right of P
+  The result submitter cannot accept or reject.
+  Match expectedVersion and current result ID.
+  In progress + pending both consume capacity.
+end note
+note bottom of I
+  Disabled area or category freezes workflow
+  without changing state, assignee or capacity.
+  Priority changes and comments do not move state.
+  Reminders never close a ticket.
+end note
+@enduml
