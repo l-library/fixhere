@@ -1,0 +1,37 @@
+@startuml
+!theme plain
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 16
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam linetype ortho
+top to bottom direction
+rectangle "Browser\nReact · TypeScript · Ant Design" as browser #EDF2FF
+rectangle "External Nginx\nTLS termination (public demonstration)" as tls #F1F5F9
+package "Compose project" {
+  rectangle "frontend\nNginx · static Vite build\n127.0.0.1:8080 → :80" as front #EDF2FF
+  package "backend" {
+    rectangle "Spring Boot · Security · MVC\nSession / CSRF / validation\ninternal :8081" as web #E9F5F0
+    rectangle "identity | locations | files\ntickets (reporting + maintenance) | ai\nService transactions and authorization" as services #E9F5F0
+    rectangle "JPA repositories / EntityManager / JdbcClient" as data #E9F5F0
+    web --> services
+    services --> data
+  }
+  database "database\nPostgreSQL 17" as db #FFF4DF
+  storage "database-data\nPostgreSQL files" as dbdisk #FFF4DF
+  storage "upload-data\n/app/uploads" as uploads #FFF4DF
+  front --> web : /api/*
+  data --> db : JDBC
+  db --> dbdisk
+  services --> uploads : validated image bytes
+}
+cloud "External LLM\nChat Completions HTTPS\noptional" as llm #F4EDFF
+browser --> tls : HTTPS
+browser ..> front : local HTTP
+ tls --> front : loopback HTTP
+services --> llm : draft and matching requests
+note bottom of data
+  Flyway: schema migrations at startup
+  JPA: validate, no automatic schema creation
+end note
+@enduml

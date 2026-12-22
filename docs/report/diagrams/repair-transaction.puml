@@ -1,0 +1,35 @@
+@startuml
+!theme plain
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 16
+skinparam shadowing false
+hide footbox
+participant "Technician browser" as B
+participant "File service" as F
+participant "MaintenanceService" as M
+database "PostgreSQL" as D
+B -> F : POST /files (Session + CSRF)
+F -> F : verify content, pixels and quota\nwrite image bytes
+F -> D : save unbound file metadata
+F --> B : file IDs
+B -> M : POST /tickets/{id}/repair-results\nexpectedVersion, description, attachmentIds
+group One database transaction
+ M -> D : lock policy, ordered accounts,\narea, category and ticket
+ M -> M : refresh ticket; recheck actor, scope,\nversion and IN_PROGRESS state
+ M -> D : persist new RepairResult
+ M -> F : bind uploaded file IDs
+ F -> D : lock files in ID order; validate uploader,\nunbound state, count and total size
+ F -> D : set bound and write ticket_attachment
+ M -> D : update ticket to PENDING_ACCEPTANCE\nset pending result; persist event; flush
+ alt all checks and writes succeed
+  D --> M : commit
+ else validation, lock or persistence failure
+  D --> M : rollback all database changes
+ end
+end
+M --> B : 201 + post-flush state, or Problem Details
+note over F,D
+ Image bytes precede this transaction.
+ Failed submissions leave unbound uploads for cleanup.
+end note
+@enduml

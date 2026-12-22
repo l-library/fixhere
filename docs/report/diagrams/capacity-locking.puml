@@ -1,0 +1,32 @@
+@startuml
+!theme plain
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 17
+skinparam shadowing false
+hide footbox
+participant "Request A\nclaim ticket X" as A
+participant "Technician account\nstable lock row" as T
+participant "Request B\nclaim ticket Y" as B
+database "Tickets\nactive limit = 5" as D
+note over A,D
+ Initially: 4 active tickets for this technician.
+ X and Y are different unclaimed tickets with valid versions.
+end note
+A -> T : policy read lock, then account write lock
+T --> A : granted
+B -> T : same policy lock, then same account lock
+note right of B : waits for A to commit
+A -> D : lock references and X; refresh\nrecheck permissions and count
+D --> A : active count = 4
+A -> D : claim X; save event; commit
+A -> T : release locks
+T --> B : account lock granted
+B -> D : lock references and Y; refresh\nrecheck permissions and count
+D --> B : active count = 5
+B -> B : reject with 409\nACTIVE_TICKET_LIMIT_REACHED
+note over A,D
+ Common acquisition order:
+ policy → accounts (UUID order) → area → category → ticket
+ Never acquire another account lock after the ticket lock.
+end note
+@enduml

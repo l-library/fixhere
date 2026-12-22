@@ -1,0 +1,588 @@
+commit e03d69e7c1cf08a2e8820fd7e600a7e2249fe41c
+Author:     Creeperwww <957770515@qq.com>
+AuthorDate: Wed Dec 16 14:54:41 2026 +0800
+Commit:     GitHub <noreply@github.com>
+CommitDate: Wed Dec 16 14:54:41 2026 +0800
+
+    feat(files): add controlled attachment binding and internal reads (#13)
+    
+    * feat(files): add controlled attachment binding and internal reads
+    
+    Upgrade requireBindable to a mandatory-transaction row lock with unbound check; add bindFiles batch validation (1-5, dedup, 100 MiB, ascending fileId locks) and requireBoundFile internal read for ticket downloads. V5 table stays with C per contract. Add unit and Testcontainers tests, sync ac-contract/API and A AI4SE records.
+    
+    * fix(test): insert uploader account in FileBindingIT fixture
+    
+    stored_file.uploader_id has an FK to fixhere.account; the fixture used a bare random UUID, so every IT failed at insert with stored_file_uploader_id_fkey under CI's real PostgreSQL. Create the account row first.
+    
+    * fix(files): read bound state from locked rows in batch binding
+    
+    Address review finding: bindFiles used findById to sum sizes, leaving stale entities in the JPA first-level cache; lockOne then returned bound=false even after a concurrent commit, allowing double binding. Lock all files ascending first and read size/bound from locked entities via bindLocked. Add unit + real-Postgres IT regression and update AI4SE record.
+---
+ API.md                                             |   2 +-
+ .../java/com/fixhere/files/FileStorageService.java |  77 +++++++-
+ .../com/fixhere/files/StoredFileRepository.java    |  17 +-
+ .../test/java/com/fixhere/files/FileBindingIT.java | 205 +++++++++++++++++++++
+ .../com/fixhere/files/FileStorageServiceTest.java  | 108 ++++++++++-
+ docs/ac-contract.md                                |   8 +
+ docs/ai4se/A-DES-001-identity-foundation.md        |   5 +-
+ docs/ai4se/A-IMP-001-attachment-binding.md         |  26 +++
+ 8 files changed, 438 insertions(+), 10 deletions(-)
+
+diff --git a/API.md b/API.md
+index a354c9f..e26d157 100644
+--- a/API.md
++++ b/API.md
+@@ -172,7 +172,7 @@ A/C 的身份、配对范围授权、在办上限、行锁协议及接入路径
+ ### 附件绑定与下载（已确认，待实现）
+ 
+ - **写入入口**：仅 `POST /tickets`、`POST /tickets/{id}/comments`、`POST /tickets/{id}/repair-results` 接受 `attachmentIds`；缺省或空数组表示无附件，领取、指派/转派、优先级和验收不接受附件。每次写入最多 5 个不重复的 UUID，合计字节数按 `stored_file.size_bytes` 不超过 100 MiB。文件必须存在、由当前操作者上传且尚未绑定；否则返回 400 `VALIDATION_FAILED`，上传者不符返回 403 `ACCESS_DENIED`。单张 50 MiB 与 JPEG/PNG/WebP 实际内容校验在 `POST /files` 完成，绑定时不重复解码。
+-- **事务与投影**：绑定与业务写入在同一事务内完成，锁顺序为现有配置 → 账号 → 区域 → 类别 → 工单，再按 fileId 升序锁定 `stored_file` 行；任何失败整单回滚，已上传文件保持未绑定可重新选用，锁超时沿用 409 `TICKET_LOCK_CONFLICT`。`TicketDetail.attachmentIds` 返回绑定到该工单本身的附件，`Comment.attachmentIds` 与结果 `attachmentIds` 返回各自附件，均按 `created_at, file_id` 升序；其他投影不出现附件 ID。上传仍为独立 `POST /files`；AI 草稿/查重不读写附件，也不阻止无附件提交。共享关联表 `fixhere.ticket_attachment` 由 C 通过 V5 迁移维护，A 只提供文件元信息、绑定性校验与受保护字节。
++- **事务与投影**：绑定与业务写入在同一事务内完成，锁顺序为现有配置 → 账号 → 区域 → 类别 → 工单，再按 fileId 升序锁定 `stored_file` 行；任何失败整单回滚，已上传文件保持未绑定可重新选用，锁超时沿用 409 `TICKET_LOCK_CONFLICT`。`TicketDetail.attachmentIds` 返回绑定到该工单本身的附件，`Comment.attachmentIds` 与结果 `attachmentIds` 返回各自附件，均按 `created_at, file_id` 升序；其他投影不出现附件 ID。上传仍为独立 `POST /files`；AI 草稿/查重不读写附件，也不阻止无附件提交。共享关联表 `fixhere.ticket_attachment` 由 C 通过 V5 迁移维护，A 只提供文件元信息、绑定性校验与受保护字节。A 侧的 `requireBindable` / `bindFiles` / `requireBoundFile` 已落地（见 [A-IMP-001](docs/ai4se/A-IMP-001-attachment-binding.md)），B/C 场景接入与联调仍待完成；本小节的端点在两端接入前不应视为可用。
+ - **下载与权限**：`GET /tickets/{id}/attachments/{fileId}` 复用完整业务访问权限（报修人、当前处理人、本区域管理员、合资格维修人员及账号仍有效的历史处理人）；文件须已绑定到该工单下的工单、评论或维修结果，否则统一返回 404 `RESOURCE_NOT_FOUND`，不区分不存在与无权访问。关注者、无关账号、无工单权限的系统管理员及已封禁账号不可下载；历史查看不授予写权限。既有 `GET /files/{id}` 权限不变，工单附件不通过该路径提供。
+ - **历史保留**：每条维修结果独立保存其附件，退回再提交不覆盖旧结果及旧附件；转派、撤权、封禁不删除附件或绑定关系，区域/类别停用仅按既有规则冻结流程写入。未绑定文件的清理/保留与累计配额仍待 SRS §9 确认。
+ 
+diff --git a/backend/src/main/java/com/fixhere/files/FileStorageService.java b/backend/src/main/java/com/fixhere/files/FileStorageService.java
+index ddb047e..f0f7eaf 100644
+--- a/backend/src/main/java/com/fixhere/files/FileStorageService.java
++++ b/backend/src/main/java/com/fixhere/files/FileStorageService.java
+@@ -8,13 +8,17 @@ import java.nio.file.Paths;
+ import java.time.Instant;
+ import java.util.ArrayList;
+ import java.util.Arrays;
++import java.util.Collection;
++import java.util.Comparator;
+ import java.util.List;
++import java.util.Objects;
+ import java.util.UUID;
+ import javax.imageio.ImageIO;
+ import javax.imageio.stream.ImageInputStream;
+ import org.springframework.beans.factory.annotation.Value;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Propagation;
+ import org.springframework.transaction.annotation.Transactional;
+ import org.springframework.web.multipart.MultipartFile;
+ import com.fixhere.config.ApiProblemException;
+@@ -102,19 +106,82 @@ public class FileStorageService {
+         return directory.resolve(file.getStorageKey()).normalize();
+     }
+ 
+-    /** For B/C: the uploader may bind their own file, and only once. */
+-    @Transactional
++    /**
++     * A-to-B/C: bind one of the caller's own uploads, at most once, inside the caller's
++     * write transaction. The file row is write-locked until commit so two concurrent
++     * binds of the same file cannot both succeed. Callers must lock in ascending fileId
++     * order (see {@link #bindFiles}) when binding more than one file.
++     */
++    @Transactional(propagation = Propagation.MANDATORY)
+     public void requireBindable(UUID fileId, UUID actorId) {
+-        StoredFile file = files.findById(fileId)
+-                .orElseThrow(() -> new ApiProblemException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED",
+-                        "File reference is invalid."));
++        requireWriteTransaction();
++        bindLocked(files.lockOne(fileId).orElseThrow(() -> invalid("File reference is invalid.")), actorId);
++    }
++
++    /**
++     * A-to-B/C: validate and bind a whole attachment batch in one call. Rejects an empty
++     * or oversized list and duplicate IDs, then locks every file in ascending fileId
++     * order BEFORE reading sizes or bound state. Locking first is essential: a prior
++     * {@code findById} would leave a stale entity in the JPA first-level cache, so after
++     * waiting on the row lock {@code lockOne} would return that stale copy and a
++     * concurrently committed bind could be silently overwritten. All validation and row
++     * locks share the caller's write transaction, so any failure rolls every binding back.
++     */
++    @Transactional(propagation = Propagation.MANDATORY)
++    public void bindFiles(Collection<UUID> fileIds, UUID actorId) {
++        requireWriteTransaction();
++        if (fileIds == null || fileIds.isEmpty() || fileIds.size() > MAX_FILES_PER_BATCH) {
++            throw invalid("An attachment batch must contain 1 to " + MAX_FILES_PER_BATCH + " images.");
++        }
++        if (fileIds.stream().anyMatch(Objects::isNull)
++                || fileIds.stream().distinct().count() != fileIds.size()) {
++            throw invalid("Duplicate file references are not allowed.");
++        }
++        // Lock in a deterministic order before any entity read. The locked entities are
++        // then guaranteed to reflect the committed state after any competing transaction.
++        List<StoredFile> locked = fileIds.stream().sorted(Comparator.comparing(UUID::toString))
++                .map(id -> files.lockOne(id).orElseThrow(() -> invalid("File reference is invalid.")))
++                .toList();
++        long total = locked.stream().mapToLong(StoredFile::getSizeBytes).sum();
++        if (total > MAX_BATCH_BYTES) throw invalid("Combined attachment size must not exceed 100 MiB.");
++        locked.forEach(file -> bindLocked(file, actorId));
++    }
++
++    private void bindLocked(StoredFile file, UUID actorId) {
+         if (!file.getUploaderId().equals(actorId)) {
+             throw new ApiProblemException(HttpStatus.FORBIDDEN, "ACCESS_DENIED",
+                     "Only the uploader may bind this file.");
+         }
++        if (file.isBound()) throw invalid("File reference is invalid.");
+         file.markBound();
+     }
+ 
++    /**
++     * A-to-B/C: internal read after the caller has already applied ticket-level read
++     * authorization. This deliberately performs no file-ownership check, so it must not
++     * be exposed as a new public download route; it only reads a file already resolved
++     * through a ticket. The row read is consistent within the caller's transaction.
++     */
++    @Transactional(readOnly = true)
++    public StoredFile requireBoundFile(UUID fileId) {
++        StoredFile file = files.findById(fileId)
++                .orElseThrow(() -> new ApiProblemException(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND",
++                        "File does not exist."));
++        if (!file.isBound()) {
++            throw new ApiProblemException(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND",
++                    "File does not exist.");
++        }
++        return file;
++    }
++
++    private static void requireWriteTransaction() {
++        if (org.springframework.transaction.support.TransactionSynchronizationManager
++                .isCurrentTransactionReadOnly()) {
++            throw new org.springframework.transaction.IllegalTransactionStateException(
++                    "A write transaction is required for file binding.");
++        }
++    }
++
+     private static String detectMediaType(MultipartFile upload) {
+         try (InputStream in = upload.getInputStream()) {
+             byte[] head = in.readNBytes(12);
+diff --git a/backend/src/main/java/com/fixhere/files/StoredFileRepository.java b/backend/src/main/java/com/fixhere/files/StoredFileRepository.java
+index b87c130..06d0475 100644
+--- a/backend/src/main/java/com/fixhere/files/StoredFileRepository.java
++++ b/backend/src/main/java/com/fixhere/files/StoredFileRepository.java
+@@ -1,6 +1,21 @@
+ package com.fixhere.files;
+ 
++import java.util.Optional;
+ import java.util.UUID;
++import jakarta.persistence.LockModeType;
+ import org.springframework.data.jpa.repository.JpaRepository;
++import org.springframework.data.jpa.repository.Lock;
++import org.springframework.data.jpa.repository.Query;
++import org.springframework.data.repository.query.Param;
+ 
+-public interface StoredFileRepository extends JpaRepository<StoredFile, UUID> {}
++public interface StoredFileRepository extends JpaRepository<StoredFile, UUID> {
++
++    /**
++     * Pessimistic write lock on the file row, held to commit. The caller must already
++     * be in the enclosing write transaction; multi-file binds lock in ascending fileId
++     * order (enforced by FileStorageService) to avoid deadlocks with other flows.
++     */
++    @Lock(LockModeType.PESSIMISTIC_WRITE)
++    @Query("select f from StoredFile f where f.id = :id")
++    Optional<StoredFile> lockOne(@Param("id") UUID id);
++}
+diff --git a/backend/src/test/java/com/fixhere/files/FileBindingIT.java b/backend/src/test/java/com/fixhere/files/FileBindingIT.java
+new file mode 100644
+index 0000000..792556e
+--- /dev/null
++++ b/backend/src/test/java/com/fixhere/files/FileBindingIT.java
+@@ -0,0 +1,205 @@
++package com.fixhere.files;
++
++import java.sql.SQLException;
++import java.util.List;
++import java.util.UUID;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.jdbc.core.JdbcTemplate;
++import org.springframework.test.context.DynamicPropertyRegistry;
++import org.springframework.test.context.DynamicPropertySource;
++import org.springframework.transaction.IllegalTransactionStateException;
++import org.springframework.transaction.PlatformTransactionManager;
++import org.springframework.transaction.TransactionDefinition;
++import org.springframework.transaction.support.TransactionTemplate;
++import org.testcontainers.junit.jupiter.Container;
++import org.testcontainers.junit.jupiter.Testcontainers;
++import org.testcontainers.postgresql.PostgreSQLContainer;
++import com.fixhere.config.ApiProblemException;
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++
++/**
++ * Real-PostgreSQL checks for A's attachment binding contract (SRS §4.2, AC-10/11/16,
++ * ac-contract §10). Requires Docker; runs under {@code ./mvnw verify}.
++ */
++@SpringBootTest(properties = {"fixhere.ai.base-url=", "fixhere.ai.api-key=", "fixhere.bootstrap.admin.username="})
++@Testcontainers
++class FileBindingIT {
++    @Container
++    static final PostgreSQLContainer DATABASE = new PostgreSQLContainer("postgres:17.12-alpine")
++            .withDatabaseName("fixhere").withUsername("fixhere");
++
++    @DynamicPropertySource
++    static void database(DynamicPropertyRegistry registry) {
++        registry.add("spring.datasource.url", DATABASE::getJdbcUrl);
++        registry.add("spring.datasource.username", DATABASE::getUsername);
++        registry.add("spring.datasource.password", DATABASE::getPassword);
++    }
++
++    @Autowired FileStorageService service;
++    @Autowired StoredFileRepository files;
++    @Autowired JdbcTemplate jdbc;
++    @Autowired PlatformTransactionManager manager;
++
++    private UUID uploader;
++    private UUID fileId;
++
++    @BeforeEach
++    void fixture() {
++        uploader = UUID.randomUUID();
++        fileId = UUID.randomUUID();
++        // stored_file.uploader_id has an FK to fixhere.account, so create the uploader first.
++        jdbc.update("""
++                insert into fixhere.account(id,username,display_name,password_hash,created_at,updated_at)
++                values (?,?,'上传者','unused',now(),now())
++                """, uploader, "uploader_" + uploader);
++        jdbc.update("""
++                insert into fixhere.stored_file(id,storage_key,original_name,media_type,size_bytes,uploader_id,bound,created_at)
++                values (?,?,'a.png','image/png',1024,?,false,now())
++                """, fileId, fileId + ".png", uploader);
++    }
++
++    @Test
++    void bindRequiresAnEnclosingWriteTransaction() {
++        assertThatThrownBy(() -> service.requireBindable(fileId, uploader))
++                .isInstanceOf(IllegalTransactionStateException.class);
++        assertThatThrownBy(() -> service.bindFiles(List.of(fileId), uploader))
++                .isInstanceOf(IllegalTransactionStateException.class);
++        var readOnly = new TransactionTemplate(manager);
++        readOnly.setReadOnly(true);
++        assertThatThrownBy(() -> readOnly.executeWithoutResult(tx -> service.requireBindable(fileId, uploader)))
++                .isInstanceOf(IllegalTransactionStateException.class);
++    }
++
++    @Test
++    void bindIsVisibleAfterCommitAndRejectsASecondBind() {
++        new TransactionTemplate(manager).executeWithoutResult(tx -> service.requireBindable(fileId, uploader));
++        assertThat(files.findById(fileId).orElseThrow().isBound()).isTrue();
++
++        assertThatThrownBy(() -> new TransactionTemplate(manager)
++                .executeWithoutResult(tx -> service.requireBindable(fileId, uploader)))
++                .isInstanceOf(ApiProblemException.class)
++                .satisfies(failure -> assertThat(((ApiProblemException) failure).code())
++                        .isEqualTo("VALIDATION_FAILED"));
++    }
++
++    @Test
++    void failedBatchRollsBackEveryBinding() {
++        UUID secondId = UUID.randomUUID();
++        jdbc.update("""
++                insert into fixhere.stored_file(id,storage_key,original_name,media_type,size_bytes,uploader_id,bound,created_at)
++                values (?,?,'b.png','image/png',1024,?,false,now())
++                """, secondId, secondId + ".png", uploader);
++
++        assertThatThrownBy(() -> new TransactionTemplate(manager).executeWithoutResult(tx -> {
++            service.bindFiles(List.of(fileId, secondId), uploader);
++            throw new IllegalStateException("simulated failure after binding");
++        })).isInstanceOf(IllegalStateException.class);
++
++        assertThat(files.findById(fileId).orElseThrow().isBound()).isFalse();
++        assertThat(files.findById(secondId).orElseThrow().isBound()).isFalse();
++    }
++
++    @Test
++    void fileRowLockIsHeldUntilOuterCommit() {
++        new TransactionTemplate(manager).executeWithoutResult(tx -> {
++            service.requireBindable(fileId, uploader);
++            assertThatThrownBy(() -> separate().executeWithoutResult(other -> {
++                jdbc.execute("set local lock_timeout='150ms'");
++                jdbc.update("update fixhere.stored_file set bound=false where id=?", fileId);
++            })).rootCause().isInstanceOf(SQLException.class)
++                    .satisfies(cause -> assertThat(((SQLException) cause).getSQLState()).isEqualTo("55P03"));
++        });
++        assertThat(files.findById(fileId).orElseThrow().isBound()).isTrue();
++    }
++
++    @Test
++    void concurrentBindsOfTheSameFileOnlyOneSucceeds() throws Exception {
++        var barrier = new java.util.concurrent.CyclicBarrier(2);
++        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
++        try {
++            var first = pool.submit(() -> bindAfterBarrier(barrier));
++            var second = pool.submit(() -> bindAfterBarrier(barrier));
++            int successes = 0;
++            for (var future : List.of(first, second)) {
++                try {
++                    future.get(10, java.util.concurrent.TimeUnit.SECONDS);
++                    successes++;
++                } catch (java.util.concurrent.ExecutionException expected) {
++                    // The losing transaction fails on the already-bound check after acquiring the lock.
++                }
++            }
++            assertThat(successes).isEqualTo(1);
++            assertThat(files.findById(fileId).orElseThrow().isBound()).isTrue();
++        } finally {
++            pool.shutdownNow();
++        }
++    }
++
++    @Test
++    void batchBindSeesTheCommittedStateAfterWaitingForTheRowLock() throws Exception {
++        // Reproduces the reviewer's case: tx1 locks the row and binds but does not commit;
++        // tx2 enters bindFiles, waits on the row lock, and must NOT reuse a stale cached
++        // bound=false copy once tx1 commits ( regression in bindFiles size/bound reads ).
++        var tx1Locked = new java.util.concurrent.CountDownLatch(1);
++        var tx1Commit = new java.util.concurrent.CountDownLatch(1);
++        var tx2Entered = new java.util.concurrent.CountDownLatch(1);
++        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
++        try {
++            var first = pool.submit(() -> new TransactionTemplate(manager).executeWithoutResult(tx -> {
++                service.requireBindable(fileId, uploader); // holds row lock, bound=true, uncommitted
++                tx1Locked.countDown();
++                await(tx1Commit);
++            }));
++
++            assertThat(tx1Locked.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
++            var second = pool.submit(() -> {
++                tx2Entered.countDown();
++                new TransactionTemplate(manager).executeWithoutResult(
++                        tx -> service.bindFiles(List.of(fileId), uploader));
++                return null;
++            });
++            assertThat(tx2Entered.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
++            // Give tx2 a chance to block on lockOne before releasing tx1.
++            java.lang.Thread.sleep(200);
++            tx1Commit.countDown();
++
++            first.get(10, java.util.concurrent.TimeUnit.SECONDS); // tx1 commits
++            assertThatThrownBy(() -> second.get(10, java.util.concurrent.TimeUnit.SECONDS))
++                    .isInstanceOf(java.util.concurrent.ExecutionException.class)
++                    .hasRootCauseInstanceOf(ApiProblemException.class);
++            assertThat(files.findById(fileId).orElseThrow().isBound()).isTrue();
++        } finally {
++            tx1Commit.countDown();
++            pool.shutdownNow();
++        }
++    }
++
++    private static void await(java.util.concurrent.CountDownLatch latch) {
++        try {
++            latch.await(10, java.util.concurrent.TimeUnit.SECONDS);
++        } catch (InterruptedException e) {
++            java.lang.Thread.currentThread().interrupt();
++            throw new IllegalStateException(e);
++        }
++    }
++
++    private Void bindAfterBarrier(java.util.concurrent.CyclicBarrier barrier) {
++        try {
++            barrier.await(10, java.util.concurrent.TimeUnit.SECONDS);
++            new TransactionTemplate(manager).executeWithoutResult(tx -> service.requireBindable(fileId, uploader));
++            return null;
++        } catch (Exception e) {
++            throw new IllegalStateException(e);
++        }
++    }
++
++    private TransactionTemplate separate() {
++        var tx = new TransactionTemplate(manager);
++        tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
++        return tx;
++    }
++}
+diff --git a/backend/src/test/java/com/fixhere/files/FileStorageServiceTest.java b/backend/src/test/java/com/fixhere/files/FileStorageServiceTest.java
+index 54021a6..5f6e064 100644
+--- a/backend/src/test/java/com/fixhere/files/FileStorageServiceTest.java
++++ b/backend/src/test/java/com/fixhere/files/FileStorageServiceTest.java
+@@ -28,6 +28,7 @@ import org.springframework.http.HttpStatus;
+ import org.springframework.mock.web.MockMultipartFile;
+ import static org.assertj.core.api.Assertions.assertThat;
+ import static org.assertj.core.api.Assertions.assertThatThrownBy;
++import static org.mockito.ArgumentMatchers.any;
+ import static org.mockito.Mockito.verifyNoInteractions;
+ import static org.mockito.Mockito.when;
+ 
+@@ -41,7 +42,7 @@ class FileStorageServiceTest {
+ 
+     @BeforeEach
+     void setup() {
+-        when(identity.requireCurrentAccountId()).thenReturn(UUID.randomUUID());
++        org.mockito.Mockito.lenient().when(identity.requireCurrentAccountId()).thenReturn(UUID.randomUUID());
+         service = new FileStorageService(files, identity, maps, directory.toString());
+     }
+ 
+@@ -93,6 +94,111 @@ class FileStorageServiceTest {
+         verifyNoInteractions(files);
+     }
+ 
++    @Test
++    void requireBindableLocksRowAndRejectsForeignOrAlreadyBoundFiles() {
++        UUID uploader = UUID.randomUUID();
++        UUID fileId = UUID.randomUUID();
++        StoredFile file = file(fileId, uploader, 100L, false);
++        when(files.lockOne(fileId)).thenReturn(java.util.Optional.of(file));
++
++        service.requireBindable(fileId, uploader);
++        org.mockito.Mockito.verify(files).lockOne(fileId);
++        assertThat(file.isBound()).isTrue();
++
++        StoredFile foreign = file(UUID.randomUUID(), uploader, 100L, false);
++        when(files.lockOne(foreign.getId())).thenReturn(java.util.Optional.of(foreign));
++        assertThatThrownBy(() -> service.requireBindable(foreign.getId(), UUID.randomUUID()))
++                .isInstanceOfSatisfying(ApiProblemException.class, failure -> {
++                    assertThat(failure.status()).isEqualTo(HttpStatus.FORBIDDEN);
++                    assertThat(failure.code()).isEqualTo("ACCESS_DENIED");
++                });
++
++        StoredFile bound = file(UUID.randomUUID(), uploader, 100L, true);
++        when(files.lockOne(bound.getId())).thenReturn(java.util.Optional.of(bound));
++        assertThatThrownBy(() -> service.requireBindable(bound.getId(), uploader))
++                .isInstanceOfSatisfying(ApiProblemException.class, failure -> {
++                    assertThat(failure.status()).isEqualTo(HttpStatus.BAD_REQUEST);
++                    assertThat(failure.code()).isEqualTo("VALIDATION_FAILED");
++                });
++    }
++
++    @Test
++    void bindFilesRejectsDuplicatesEmptyAndCombinedSizeOverLimit() {
++        UUID actor = UUID.randomUUID();
++        UUID a = UUID.randomUUID();
++        UUID b = UUID.randomUUID();
++
++        assertThatThrownBy(() -> service.bindFiles(List.of(), actor))
++                .isInstanceOf(ApiProblemException.class).hasMessageContaining("1 to 5");
++        assertThatThrownBy(() -> service.bindFiles(List.of(a, a), actor))
++                .isInstanceOf(ApiProblemException.class).hasMessageContaining("Duplicate");
++
++        StoredFile bigA = file(a, actor, 60L * 1024 * 1024, false);
++        StoredFile bigB = file(b, actor, 60L * 1024 * 1024, false);
++        when(files.lockOne(a)).thenReturn(java.util.Optional.of(bigA));
++        when(files.lockOne(b)).thenReturn(java.util.Optional.of(bigB));
++        assertThatThrownBy(() -> service.bindFiles(List.of(a, b), actor))
++                .isInstanceOf(ApiProblemException.class).hasMessageContaining("100 MiB");
++        // Sizes are read from the locked entities, and no file is marked bound on rejection.
++        org.mockito.Mockito.verify(files).lockOne(a);
++        org.mockito.Mockito.verify(files).lockOne(b);
++        assertThat(bigA.isBound()).isFalse();
++        assertThat(bigB.isBound()).isFalse();
++    }
++
++    @Test
++    void bindFilesLocksInAscendingFileIdOrder() {
++        UUID actor = UUID.randomUUID();
++        UUID low = UUID.fromString("00000000-0000-0000-0000-000000000001");
++        UUID high = UUID.fromString("00000000-0000-0000-0000-000000000002");
++        StoredFile first = file(low, actor, 10L, false);
++        StoredFile second = file(high, actor, 10L, false);
++        when(files.lockOne(low)).thenReturn(java.util.Optional.of(first));
++        when(files.lockOne(high)).thenReturn(java.util.Optional.of(second));
++
++        service.bindFiles(List.of(high, low), actor);
++
++        org.mockito.InOrder order = org.mockito.Mockito.inOrder(files);
++        order.verify(files).lockOne(low);
++        order.verify(files).lockOne(high);
++        assertThat(first.isBound()).isTrue();
++        assertThat(second.isBound()).isTrue();
++    }
++
++    @Test
++    void bindFilesUsesLockedEntityStateNotCachedCopy() {
++        // Regression: a stale findById copy in the first-level cache used to make
++        // bindFiles read bound=false even after a concurrent commit had set it true.
++        UUID actor = UUID.randomUUID();
++        UUID id = UUID.randomUUID();
++        StoredFile locked = file(id, actor, 10L, true); // locked row after concurrent bind
++        when(files.lockOne(id)).thenReturn(java.util.Optional.of(locked));
++
++        // bindFiles must honour the locked entity's bound=true, not a stale cached copy.
++        assertThatThrownBy(() -> service.bindFiles(List.of(id), actor))
++                .isInstanceOf(ApiProblemException.class).hasMessageContaining("invalid");
++    }
++
++    @Test
++    void requireBoundFileRejectsUnboundAndMissing() {
++        UUID id = UUID.randomUUID();
++        when(files.findById(id)).thenReturn(java.util.Optional.of(file(id, UUID.randomUUID(), 10L, false)));
++        assertThatThrownBy(() -> service.requireBoundFile(id))
++                .isInstanceOfSatisfying(ApiProblemException.class, failure ->
++                        assertThat(failure.status()).isEqualTo(HttpStatus.NOT_FOUND));
++
++        UUID missing = UUID.randomUUID();
++        when(files.findById(missing)).thenReturn(java.util.Optional.empty());
++        assertThatThrownBy(() -> service.requireBoundFile(missing))
++                .isInstanceOf(ApiProblemException.class);
++    }
++
++    private static StoredFile file(UUID id, UUID uploader, long size, boolean bound) {
++        StoredFile stored = new StoredFile(id, id + ".bin", "image.png", "image/png", size, uploader, java.time.Instant.now());
++        if (bound) stored.markBound();
++        return stored;
++    }
++
+     private static byte[] resource(String name) throws Exception {
+         try (var input = FileStorageServiceTest.class.getResourceAsStream("/images/" + name)) {
+             return input.readAllBytes();
+diff --git a/docs/ac-contract.md b/docs/ac-contract.md
+index 1912c99..31ac82f 100644
+--- a/docs/ac-contract.md
++++ b/docs/ac-contract.md
+@@ -62,6 +62,14 @@ C 的判断沿用 SRS：
+ | `void lockActiveReferences(UUID areaId, UUID categoryId)` | 在同一事务中先共享锁定区域、再共享锁定类别的稳定行，并检查有效性；用于创建、分配及状态流转，不作为历史查看的前置条件 |
+ | `findEligibleTechnicians(areaId, categoryId, page, size)` | 返回分页 TechnicianOption；必须满足有效账号、维修职责和精确配对资格。C 在调用前检查操作者有该区域管理权 |
+ 
++文件层接口（2026-12-16 已落地，供 B/C 的附件场景接入，详见 §10）：
++
++| A 提供的调用 | 约定 |
++| --- | --- |
++| `void requireBindable(UUID fileId, UUID actorId)` | 要求已有写事务；`PESSIMISTIC_WRITE` 锁 `stored_file` 行至提交，仅上传者可绑定、已绑定拒绝；非上传者 `403 ACCESS_DENIED`，不存在/已绑定 `400 VALIDATION_FAILED` |
++| `void bindFiles(Collection<UUID> fileIds, UUID actorId)` | 要求已有写事务；先校验 1–5 张、去重、合计 ≤100 MiB，再按 fileId 升序逐行加锁绑定，任一失败随外层事务全部回滚 |
++| `StoredFile requireBoundFile(UUID fileId)` | 只读；仅校验存在且 `bound=true`，不做文件所有权判断。**调用方必须先用工单读取权限校验**，否则返回 `404 RESOURCE_NOT_FOUND`；不新增公开下载路由，`GET /files/{id}` 权限不放宽 |
++
+ 附加约束：
+ 
+ - 上述加锁调用加入 C 的外层事务，不使用 `REQUIRES_NEW`，不在方法返回时提交；无事务时应失败，不能假装加锁成功。
+diff --git a/docs/ai4se/A-DES-001-identity-foundation.md b/docs/ai4se/A-DES-001-identity-foundation.md
+index d03b7eb..648d0bf 100644
+--- a/docs/ai4se/A-DES-001-identity-foundation.md
++++ b/docs/ai4se/A-DES-001-identity-foundation.md
+@@ -20,5 +20,6 @@
+ 
+ - 迁移与实体：[V4__identity_locations_files.sql](../../backend/src/main/resources/db/migration/V4__identity_locations_files.sql)、`identity/`、`locations/`、`files/` 包。A 最初占用 V3，与 B 的 `V3__ticket_comments_and_follows.sql` 编号冲突，合并时改为 V4（在其他模块已使用 V3 后协调编号）。
+ - 接口与锁：[AuthController](../../backend/src/main/java/com/fixhere/identity/AuthController.java)、[IdentityService](../../backend/src/main/java/com/fixhere/identity/IdentityService.java)、[FileStorageService](../../backend/src/main/java/com/fixhere/files/FileStorageService.java)。
+-- 实际执行：`./mvnw -B -q compile` 与 `./mvnw -B -q test` 通过，45 个单元/MVC 测试无失败；前端 `npm run build`、`npm test`（4 项）通过。
+-- 未执行：PostgreSQL 集成测试（本机 Docker 不可用）、完整 Compose 与端到端联调；JPA `validate` 与 V4 迁移在真实数据库上的验证仍待补。
++- 实际执行：身份/位置部分 `./mvnw test` 曾通过 45 项；合并 B 后为 66 项；截至附件实现本轮全部单元测试 77 项无失败（含文件绑定新增用例）。前端 `npm run build`、`npm test` 通过（随 B/C 合并增长）。
++- 未执行：PostgreSQL 集成测试（本机 Docker 不可用），含 [A-IMP-001](A-IMP-001-attachment-binding.md) 的 `FileBindingIT`、完整 Compose 与端到端联调；JPA `validate` 与 V4 迁移在真实数据库上的验证仍待补。
++- 附件绑定与内部读取的后续实现与取舍见 [A-IMP-001](A-IMP-001-attachment-binding.md)；账号改密、文件配额/清理与像素上限仍按 SRS §9 待团队确认，不变动本记录结论。
+diff --git a/docs/ai4se/A-IMP-001-attachment-binding.md b/docs/ai4se/A-IMP-001-attachment-binding.md
+new file mode 100644
+index 0000000..1163dbc
+--- /dev/null
++++ b/docs/ai4se/A-IMP-001-attachment-binding.md
+@@ -0,0 +1,26 @@
++# A-IMP-001 受控附件绑定与内部读取实现
++
++**状态：AI 实现判断，待人工评审。** 本文记录 Issue #8 中 A 负责的文件层能力；B/C 的实际场景接入与跨模块联调不在本文范围，自动测试不等于人工验收。
++
++## 问题与 AI 建议
++
++1. 依据 [ac-contract §10](../ac-contract.md) 与 SRS 0.3，A 原有 `requireBindable` 只用 `findById` 读行、无行锁且不检查 `bound`，B/C 无法安全地把它用于工单场景；Issue #8 还要求提供“已通过工单权限校验的调用方”可用的元信息与字节读取。
++2. AI 建议：
++   - `requireBindable` 改为 `Propagation.MANDATORY`，加入调用方写事务，用 `StoredFileRepository.lockOne` 的 `PESSIMISTIC_WRITE` 锁文件行至提交，并拒绝 `bound=true`，从而让同一文件并发绑定只有一个成功。
++   - 新增 `bindFiles(fileIds, actorId)` 在应用层统一执行“1–5 张、去重、合计 ≤100 MiB”，再按 fileId 升序逐行加锁绑定；升序锁定避免与其他文件写入形成反向锁顺序。
++   - 单张 50 MiB 与 JPEG/PNG/WebP 内容/像素校验仍只在 `POST /files` 完成，绑定时按已存 `size_bytes` 计合计，不重复解码。
++   - 内部读取 `requireBoundFile(fileId)` 只做存在与 `bound` 校验、不做文件所有权判断，必须由 tickets 模块的 `TicketViews.requireReadable` 先完成工单权限校验；不新增公开下载路由，`GET /files/{id}` 权限不放宽。
++3. AI 判断：**不在 A 侧建 `V5__ticket_attachments.sql`**。契约 §10.1 明确该共享表由 C 主责，C 的 Draft PR #12 已占用 V5 编号；A 只维护 `stored_file`，避免迁移编号冲突。
++4. **评审发现并修复的并发缺陷**：初版 `bindFiles` 先 `files.findById(id)` 求合计大小，实体进入 JPA 一级缓存；随后 `lockOne` 虽拿到 `PESSIMISTIC_WRITE` 行锁，却返回缓存中的旧实体（`bound=false`）。评审者在真实 PostgreSQL 复现：事务1 `update set bound=true` 未提交、事务2 等锁，事务1 提交后事务2 仍成功重复绑定。修复改为**先按 fileId 升序对全部文件 `lockOne`，再从已锁定的实体读取 `size_bytes` 与 `bound`**，用 `bindLocked` 统一校验，不再用 `findById` 预读。新增 `bindFilesUsesLockedEntityStateNotCachedCopy` 单元测试与 `batchBindSeesTheCommittedStateAfterWaitingForTheRowLock` IT 回归。
++
++## 团队决定
++
++**待评审。** 用户确认 Issue #8 由 A 实现后端，但上述接口签名、锁顺序与错误映射尚未经 B/C 逐项确认；C 的 PR #12 明确在等待这些接口落地后再补齐绑定与下载端点。
++
++## 产出与实际验证
++
++- 接口：[FileStorageService](../../backend/src/main/java/com/fixhere/files/FileStorageService.java) 的 `requireBindable`、`bindFiles`、`requireBoundFile`；[StoredFileRepository](../../backend/src/main/java/com/fixhere/files/StoredFileRepository.java) 的 `lockOne`。
++- 测试：[FileStorageServiceTest](../../backend/src/test/java/com/fixhere/files/FileStorageServiceTest.java)（非上传者 403、已绑定 400、去重、合计超限、升序加锁、未绑定不可读）；[FileBindingIT](../../backend/src/test/java/com/fixhere/files/FileBindingIT.java)（真实 PostgreSQL：事务要求、提交后可见、失败回滚、行锁持有至提交、并发绑定仅一次成功）。
++- 实际执行：`./mvnw -B -q compile`、`./mvnw -B -q test-compile`、`./mvnw -B -q test` 通过；`FileStorageServiceTest` 12 项，全部单元测试 78 项无失败。评审修复后本机单元测试同样全通过。
++- CI（GitHub Actions，`./mvnw verify` 含 Testcontainers）：Backend / Frontend / Compose browser smoke 三项检查在修复 fixture 外键后全部通过，`FileBindingIT` 已在真实 PostgreSQL 上执行。B/C 的场景接入与跨模块并发验收待其模块完成后进行。
++- 待团队确认后再实现（SRS §9）：账号改密/重置与初始密码交付、文件累计配额、未绑定文件清理与保留、地图上传专属限制、40 MP 像素上限定稿。本轮不猜测阈值、不改 SRS 版本。

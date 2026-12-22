@@ -1,0 +1,93 @@
+@startuml
+!theme plain
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam linetype ortho
+hide circle
+hide methods
+left to right direction
+entity "account" as a #EDF2FF {
+  *id : UUID <<PK>>
+  --
+  username : UNIQUE
+  password_hash
+  enabled / credentials_version
+}
+entity "area" as ar #EDF2FF {
+  *id : UUID <<PK>>
+  --
+  name / background / enabled
+}
+entity "repair_category" as ca #EDF2FF {
+  *id : UUID <<PK>>
+  --
+  name / enabled
+}
+entity "ticket" as t #E9F5F0 {
+  *id : UUID <<PK>>
+  --
+  reporter_id / assignee_id : FK
+  area_id / category_id : FK
+  status / priority / version
+  original_description / description
+  pending_repair_result_id : FK
+}
+entity "repair_result" as r #E9F5F0 {
+  *id : UUID <<PK>>
+  --
+  ticket_id / submitted_by_id : FK
+  description / created_at
+  UNIQUE (ticket_id, id)
+}
+entity "ticket_event" as e #E9F5F0 {
+  *id : UUID <<PK>>
+  --
+  ticket_id / actor_id : FK
+  repair_result_id : FK
+  type / from_status / to_status
+  reason / occurred_at
+}
+entity "ticket_comment" as c #F4EDFF {
+  *id : UUID <<PK>>
+  --
+  ticket_id : FK
+  author_id : UUID
+  content / created_at
+}
+entity "ticket_follow" as f #F4EDFF {
+  *account_id : UUID <<PK>>
+  *ticket_id : UUID <<PK, FK>>
+}
+entity "ticket_attachment" as ta #FFF4DF {
+  *file_id : UUID <<PK, FK>>
+  --
+  ticket_id : FK
+  owner_kind / owner_id
+}
+entity "stored_file" as sf #FFF4DF {
+  *id : UUID <<PK>>
+  --
+  uploader_id : FK
+  storage_key : UNIQUE
+  media_type / size_bytes / bound
+}
+a ||--o{ t : reporter / assignee
+ar ||--o{ t
+ca ||--o{ t
+t ||--o{ r
+t ||--o{ e
+t ||--o{ c
+t ||--o{ f
+t ||--o{ ta
+sf ||--o| ta
+note bottom of ta
+  owner_kind + owner_id is a polymorphic
+  application-validated reference.
+end note
+note bottom of r
+  (ticket.id, pending_repair_result_id)
+  references (ticket_id, id).
+  Deferred constraint checks at commit.
+end note
+@enduml
